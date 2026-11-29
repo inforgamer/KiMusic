@@ -1,16 +1,17 @@
 // =============================================================================
-//  input/Button.hpp  -  Botao com debounce e toque duplo
+//  input/Button.hpp  -  Botao com debounce, segurar e repetir
 // -----------------------------------------------------------------------------
 //  Botao ligado ao GND (usa INPUT_PULLUP). Debounce por tempo, sem delay().
 //
-//  Botao simples (doubleTapMs = 0):
+//  Botao simples (holdMs = 0):
 //      Click       -> no momento em que e apertado
 //
-//  Botao com toque duplo (botao central: doubleTapMs = 400 ms):
-//      DoubleClick -> no 2o aperto, se ele vier ate doubleTapMs depois de soltar o 1o
-//      Click       -> doubleTapMs depois de soltar, se nao veio o 2o aperto
-//  O toque simples e adiado de proposito: assim o 1o toque de um toque duplo
-//  nunca chega como Click (nao da Play/Pause ao abrir o menu).
+//  Botao que pode ser segurado (holdMs > 0):
+//      Click       -> ao soltar, se soltou antes de holdMs
+//      LongPress   -> ao completar holdMs apertado
+//      Repeat      -> a cada repeatMs depois do LongPress, enquanto segura (repeatMs > 0)
+//      LongRelease -> ao soltar depois de um LongPress (nunca vem Click junto)
+//  O Click vai para o soltar de proposito: so assim da para saber se era toque ou segurar.
 //
 //  A logica fica em update() (sem Arduino) para ser testada no PC.
 // =============================================================================
@@ -23,22 +24,25 @@ enum class ButtonEvent
 {
     None,
     Click,
-    DoubleClick
+    LongPress,
+    Repeat,
+    LongRelease
 };
 
 class Button
 {
     public:
-        explicit Button(uint8_t pin, uint32_t doubleTapMs = 0) : pin(pin), doubleTapMs(doubleTapMs) {}
+        explicit Button(uint8_t pin, uint32_t holdMs = 0, uint32_t repeatMs = 0)
+            : pin(pin), holdMs(holdMs), repeatMs(repeatMs) {}
 
         void begin();
 
-        // Le o pino e chama update(). Chamar a cada volta do loop (mesmo que o
-        // evento seja ignorado, para o debounce acompanhar o estado do botao).
+        // Le o pino e chama update(). Chamar sempre (mesmo que o evento seja
+        // ignorado, para o debounce acompanhar o estado do botao).
         ButtonEvent poll();
 
-        // Atalho para botoes simples.
-        bool clicked() { return poll() == ButtonEvent::Click; }
+        // Estado confirmado (sem repique): true = apertado.
+        bool isPressed() const { return stableState; }
 
         // Maquina de estados: pressed = leitura crua do pino, now = millis().
         ButtonEvent update(bool pressed, uint32_t now)
@@ -51,29 +55,28 @@ class Button
             // Leitura estavel ha DEBOUNCE_MS e diferente do estado confirmado: mudou.
             if (now - lastChange >= DEBOUNCE_MS && pressed != stableState) {
                 stableState = pressed;
-                if (doubleTapMs == 0) {
+                if (holdMs == 0) {
                     return stableState ? ButtonEvent::Click : ButtonEvent::None;
                 }
-                if (stableState && waitingSecond) {   // 2o aperto dentro da janela
-                    waitingSecond = false;
-                    secondPress = true;
-                    return ButtonEvent::DoubleClick;
+                if (stableState) {
+                    pressedAt = now;
+                    held = false;
+                    return ButtonEvent::None;
                 }
-                if (!stableState) {                   // soltou
-                    if (secondPress) {
-                        secondPress = false;          // fim do toque duplo
-                    } else {
-                        waitingSecond = true;
-                        releasedAt = now;
-                    }
-                }
-                return ButtonEvent::None;
+                return held ? ButtonEvent::LongRelease : ButtonEvent::Click;
             }
 
-            // Passou a janela sem 2o aperto: era um toque simples.
-            if (waitingSecond && !stableState && now - releasedAt >= doubleTapMs) {
-                waitingSecond = false;
-                return ButtonEvent::Click;
+            if (holdMs == 0 || !stableState) {
+                return ButtonEvent::None;
+            }
+            if (!held && now - pressedAt >= holdMs) {
+                held = true;
+                lastRepeat = now;
+                return ButtonEvent::LongPress;
+            }
+            if (held && repeatMs > 0 && now - lastRepeat >= repeatMs) {
+                lastRepeat = now;
+                return ButtonEvent::Repeat;
             }
             return ButtonEvent::None;
         }
@@ -82,14 +85,15 @@ class Button
         static constexpr uint32_t DEBOUNCE_MS = 30;
 
         uint8_t pin;
-        uint32_t doubleTapMs;
+        uint32_t holdMs;
+        uint32_t repeatMs;
 
         bool stableState = false;   // estado confirmado (true = apertado)
         bool lastReading = false;   // ultima leitura crua
         uint32_t lastChange = 0;    // quando a leitura crua mudou
-        bool waitingSecond = false; // soltou o 1o toque e espera um possivel 2o
-        uint32_t releasedAt = 0;
-        bool secondPress = false;   // o aperto atual e o 2o de um toque duplo
+        uint32_t pressedAt = 0;     // quando o aperto foi confirmado
+        bool held = false;          // ja passou de holdMs neste aperto
+        uint32_t lastRepeat = 0;
 };
 
 #endif

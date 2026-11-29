@@ -2,10 +2,10 @@
 //  core/Player.hpp  -  Estado e regras da reproducao
 // -----------------------------------------------------------------------------
 //  Guarda a lista atual, a ordem de reproducao (normal ou embaralhada), a
-//  musica atual, o tempo tocado, Play/Pause, volume, modo do encoder e os
-//  modos Repetir/Aleatorio, e aplica as regras de Proxima/Anterior/fim.
+//  musica atual, o tempo tocado, Play/Pause, volume e os modos
+//  Repetir/Aleatorio, e aplica as regras de Proxima/Anterior/fim.
 //
-//  Nao le botoes nem desenha: recebe comandos (App, Menu) e avisa a
+//  Nao le botoes nem desenha: recebe comandos (InputRouter, Menu) e avisa a
 //  PlayerView. O tempo chega de fora em update(nowMs), entao tudo pode ser
 //  testado no PC (test/host/core_test.cpp).
 //
@@ -34,9 +34,9 @@ class Player
         static constexpr int VOLUME_MIN = 0;
         static constexpr int VOLUME_MAX = 100;
         static constexpr int VOLUME_DEFAULT = 25;
-        static constexpr uint32_t POSITION_STEP = 5;      // segundos por passo do encoder
+        static constexpr uint32_t POSITION_STEP = 5;      // segundos por passo (segurar Anterior/Proxima)
         static constexpr uint32_t RESTART_THRESHOLD = 3;  // Anterior reinicia se ja tocou mais que isso
-        static constexpr uint32_t SEEK_DELAY_MS = 400;    // espera o encoder parar antes de saltar no audio
+        static constexpr uint32_t SEEK_DELAY_MS = 400;    // espera o avanco parar antes de saltar no audio
 
         explicit Player(PlayerView &view);
 
@@ -53,24 +53,19 @@ class Player
         void update(uint32_t nowMs);
 
         // ---- Comandos ----
-        // Os que retornam bool devolvem false quando o comando foi ignorado
-        // (ex.: Proxima com o modo volume ativo).
 
         void togglePlay();
-        bool next();                     // so no modo Normal
-        bool previous();                 // so no modo Normal
+        void next();
+        void previous();                 // volta ao inicio se ja tocou > RESTART_THRESHOLD
         void playTrack(size_t index);    // indice da lista atual: carrega e da Play
 
         // Troca a lista (ex.: playlist escolhida no menu) e toca a partir de startIndex.
         void setSource(const TrackSource &source, size_t startIndex, bool play);
 
-        bool toggleVolumeMode();         // ignorado no modo Posicao
-        bool togglePositionMode();       // ignorado no modo Volume
-        void resetMode();                // volta ao modo Normal
-
-        void rotate(int delta);          // encoder: volume ou posicao, conforme o modo
+        void changeVolume(int delta) { setVolume(currentVolume + delta); }   // roda
+        void seekBy(int steps);          // +/- POSITION_STEP segundos por passo
         void setVolume(int value);       // 0..100
-        void setRepeat(RepeatMode mode) { repeatMode = mode; }
+        void setRepeat(RepeatMode mode) { repeatMode = mode; notifyModes(); }
         void cycleRepeat();              // Desligado -> Todas -> Uma -> Desligado
 
         // Aleatorio. Para ShuffleMode::All e preciso passar todas as musicas:
@@ -80,7 +75,6 @@ class Player
         // ---- Consultas ----
 
         bool isPlaying() const { return playing; }
-        PlayerMode mode() const { return currentMode; }
         RepeatMode repeat() const { return repeatMode; }
         ShuffleMode shuffle() const { return shuffleMode; }
         int volume() const { return currentVolume; }
@@ -104,7 +98,6 @@ class Player
         Mp3Info info;                  // dados da musica atual
         std::string currentPath;       // arquivo da musica atual ("" = demo)
         bool playing = false;
-        PlayerMode currentMode = PlayerMode::Normal;
         RepeatMode repeatMode = RepeatMode::Off;
         ShuffleMode shuffleMode = ShuffleMode::Off;
         int currentVolume = VOLUME_DEFAULT;
@@ -128,7 +121,6 @@ class Player
         void restartTrack();
         void tickSecond();                       // relogio simulado: +1 s
         void finishTrack();
-        void seek(int steps);
 
         // ---- Audio ----
         bool usesAudio() const { return audio && !currentPath.empty(); }
@@ -136,7 +128,8 @@ class Player
         void audioHalt();
 
         void notifyProgress() { view.progressChanged(elapsedSeconds, info.duration); }
-        void notifyStatus() { view.statusChanged(playing, currentMode); }
+        void notifyStatus() { view.statusChanged(playing); }
+        void notifyModes() { view.modesChanged(shuffleMode, repeatMode); }
 };
 
 #endif

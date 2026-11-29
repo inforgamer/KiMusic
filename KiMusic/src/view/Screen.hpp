@@ -1,20 +1,15 @@
 // =============================================================================
 //  view/Screen.hpp  -  Display ILI9341 + LVGL
 // -----------------------------------------------------------------------------
-//  Unica classe que mexe no display e nos objetos ui_* gerados pelo
-//  SquareLine Studio (pasta src/UI, que nao deve ser editada a mao).
+//  Unica classe que mexe no display. O que ela desenha:
+//    - tela de musica: a fita cassete (view/Cassette, variantes A e B)
+//    - capa: decodificada em 140x140 e reduzida para a etiqueta da fita
+//    - menu sobreposto (linhas tocaveis quando o toque esta ligado)
+//    - aviso curto (toast) e mensagem de tela cheia
+//    - brilho da luz de fundo (PWM no pino LED)
 //
-//  O que ela desenha:
-//    - barra do topo:  Play/Pause + modo (VOL/POS)          -> setStatus()
-//    - titulo, artista e album                              -> setMusicInfo()
-//    - tempo decorrido, restante e barra de progresso       -> setProgress()
-//    - barra de volume (so aparece no modo Volume)          -> setVolume() / setStatus()
-//    - capa do album (140x140) ou icone de nota             -> coverBuffer() + showCover()
-//    - menu sobreposto                                      -> showMenu() / hideMenu()
-//    - brilho da luz de fundo (PWM no pino LED)             -> setBrightness()
-//
-//  Textos chegam em UTF-8 e sao convertidos para ASCII, porque as fontes
-//  Montserrat embutidas no LVGL nao tem letras acentuadas ("ç" vira "c").
+//  Textos chegam em UTF-8; as fontes em src/fonts tem os acentos (Latin-1).
+//  A tela do SquareLine (src/UI, layout iPod) fica fora da compilacao nesta branch.
 // =============================================================================
 #ifndef VIEW_SCREEN_HPP
 #define VIEW_SCREEN_HPP
@@ -23,12 +18,9 @@
 #include <TFT_eSPI.h>
 #include <lvgl.h>
 
-extern "C" {
-    #include "UI/ui.h"
-}
-
 #include "CoverDecoder.hpp"
 #include "core/Types.hpp"
+#include "view/Cassette.hpp"
 
 class Screen
 {
@@ -36,7 +28,7 @@ class Screen
         static constexpr int MENU_ROWS = 7;   // linhas visiveis do menu
 
         // ---- Ciclo de vida ----
-        void init();      // display, LVGL, tela do SquareLine, capa e menu
+        void init();      // display, LVGL, fita e menu
         void update();    // chamar no loop: avanca o relogio do LVGL e redesenha
 
         // ---- Energia e luz de fundo ----
@@ -48,12 +40,16 @@ class Screen
         void powerDown();                    // apaga a luz e poe o ILI9341 para dormir
         void wakeUp(int brightness);         // acorda o ILI9341, redesenha e reacende a luz
 
-        // ---- Tela principal ----
+        // ---- Tela de musica ----
         void setMusicInfo(const char *title, const char *artist, const char *album);
         void setVolume(int volume);
         void setProgress(uint32_t elapsed, uint32_t duration);
-        void setStatus(bool playing, PlayerMode mode);
-        void setBattery(int percent, bool charging);   // canto superior direito
+        void setStatus(bool playing);
+        void setBattery(int percent);        // -1 = sem medidor
+        void setModes(ShuffleMode shuffle, RepeatMode repeat);
+        void setControls(bool locked, bool touch);
+        void toggleLayout() { cassette.toggleVariant(); }   // depuracao: fita A <-> B
+        void showNotice(const char *text);   // aviso curto embaixo, some sozinho
 
         // ---- Capa ----
         // Quem chama decodifica a imagem em coverBuffer() e depois chama showCover(true).
@@ -64,11 +60,13 @@ class Screen
         // rows[0..count) sao as linhas visiveis; selected e a linha destacada (-1 = nenhuma).
         void showMenu(const char *title, const char *const *rows, int count, int selected);
         void hideMenu();
+        int takeTappedRow();                 // linha tocada desde a ultima chamada (-1 = nenhuma)
 
     private:
         static constexpr int WIDTH = 320;
         static constexpr int HEIGHT = 240;
         static constexpr int BUFFER_LINES = 20;   // linhas do buffer de desenho do LVGL
+        static constexpr uint32_t NOTICE_MS = 1500;
 
         TFT_eSPI tft = TFT_eSPI();
 
@@ -78,26 +76,25 @@ class Screen
         uint32_t lastTick = 0;
 
         int backlightChannel = -1;   // canal LEDC da luz de fundo (-1 = sem controle)
+        bool awake = true;
         lv_obj_t *messageOverlay = nullptr;
+        lv_obj_t *noticeLabel = nullptr;
+        uint32_t noticeAt = 0;
 
-        // Capa: imagem desenhada por cima de ui_AlbumCover.
-        lv_color_t coverPixels[CoverDecoder::BUFFER_PIXELS];
-        lv_img_dsc_t coverImage;
-        lv_obj_t *coverObj = nullptr;
-        lv_obj_t *coverPlaceholder = nullptr;
+        Cassette cassette;
+        lv_color_t coverPixels[CoverDecoder::BUFFER_PIXELS];   // capa decodificada (140x140)
 
         // Menu: painel com MENU_ROWS linhas fixas (a lista rola por cima delas).
         lv_obj_t *menuPanel = nullptr;
         lv_obj_t *menuTitle = nullptr;
         lv_obj_t *menuRows[MENU_ROWS] = {};
+        volatile int tappedRow = -1;
 
-        void createCover();
         void createMenu();
+        static void onRowTapped(lv_event_t *e);
 
         static void flushDisplay(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *color);
-        static void formatTime(char *out, size_t size, uint32_t seconds);
         static void toDisplayText(const char *utf8, char *out, size_t size);
-        static void setHighlight(lv_obj_t *obj, bool on);
 };
 
 #endif

@@ -37,13 +37,13 @@
 
 ---
 
-## 🔄 3. Encoder Rotativo (KY-040)
+## 🔄 3. Roda (encoder KY-040 ou roda de volume com clique)
 
-| Pino do Encoder | Pino no ESP32-S3 |
+| Pino da Roda | Pino no ESP32-S3 |
 | :--- | :--- |
 | **CLK** (A) | 6 |
 | **DT** (B) | 7 |
-| **SW** (Clique central) | 5 |
+| **SW** (clique) | 16 |
 | **VCC** | 3V3 |
 | **GND** | GND |
 
@@ -51,14 +51,33 @@
 
 ---
 
-## 🎛️ 4. Os 4 Botões (Cruz Direcional)
+## 🎛️ 4. Botões, FN e LED (layout Walkman)
 
-| Botão | Função Planejada | Pino no ESP32-S3 |
-| :--- | :--- | :--- |
-| **Botão Cima** (Vermelho) | Volume | 16 |
-| **Botão Baixo** (Azul) | Posição da Música | 17 |
-| **Botão Esquerda** (Verde) | Retroceder (Prev) | 18 |
-| **Botão Direita** (Amarelo) | Avançar (Next) | 8 |
+Todos os botões ligam o pino ao GND (o firmware usa o pull-up interno).
+
+| Botão | Pino no ESP32-S3 |
+| :--- | :--- |
+| **Energia** (chave/botão lateral) | 5 (também acorda do deep sleep) |
+| **Anterior** | 18 |
+| **Play/Pause** | 17 |
+| **Próxima** | 8 |
+| **FN** | 4 |
+| **LED do FN** (com resistor de 330 Ω para o GND) | 38 (aceso = toque ligado) |
+
+> O 48 também serve para o LED do FN (é o LED RGB da DevKitC); mude `Config::PIN_FN_LED`.
+
+---
+
+## 👆 4b. I2C: toque e medidor de bateria
+
+| Ligação | Pino no ESP32-S3 |
+| :--- | :--- |
+| **SDA** | 47 |
+| **SCL** | 2 |
+| Toque capacitivo **FT6206/FT6336** | endereço 0x38 (RST junto com o da tela, GPIO 14) |
+| Medidor de bateria **MAX17048** | endereço 0x36 |
+
+> Resistores de pull-up de 4,7 kΩ no SDA e no SCL para o 3V3 (muitos módulos já têm). Sem o chip de toque o player funciona só pelos botões; sem o MAX17048 a bateria não aparece.
 
 ---
 
@@ -90,16 +109,14 @@
 
 ## ⏻ 6. Ligar / Desligar
 
-Não há botão de energia separado.
-
 | Ação | Resultado |
 | :--- | :--- |
-| **Menu → Configurações → Desligar** | Salva os ajustes e desliga (deep sleep) |
-| **Menu → Configurações → Desligar tela** | Apaga só a tela; a música continua. Qualquer botão acende de novo |
-| Segurar o **botão central (GPIO 5) por 2 s** com o aparelho desligado | Liga |
+| **Energia** (toque) | Apaga/acende a tela; a música continua |
+| **Energia** (segurar 2 s e soltar) | Mostra "Solte para desligar", salva os ajustes e desliga (deep sleep) |
+| Segurar **Energia 2 s** com o aparelho desligado | Liga |
 | Ligar a alimentação ou apertar RESET | Liga direto |
 
-> **Chave dos módulos (GPIO 4):** no deep sleep o ESP32-S3 gasta poucos microampères, mas o display, o SD e o DAC gastariam bem mais. Ligue o 3V3 desses três através de um MOSFET canal P (ex.: AO3401): source no 3V3, drain no VCC dos módulos, gate no GPIO 4 com um resistor de 100 kΩ do gate para o 3V3 (mantém desligado enquanto o ESP dorme). O firmware põe o GPIO 4 em LOW ao ligar e em HIGH antes de dormir. Sem o MOSFET montado, o GPIO 4 só fica solto e nada muda.
+> **Chave dos módulos (GPIO 1):** no deep sleep o ESP32-S3 gasta poucos microampères, mas o display, o SD e o DAC gastariam bem mais. Ligue o 3V3 desses três através de um MOSFET canal P (ex.: AO3401): source no 3V3, drain no VCC dos módulos, gate no GPIO 1 com um resistor de 100 kΩ do gate para o 3V3 (mantém desligado enquanto o ESP dorme). O firmware põe o GPIO 1 em LOW ao ligar e em HIGH (com hold) antes de dormir. Sem o MOSFET montado, o GPIO 1 só fica solto e nada muda.
 
 ---
 
@@ -109,21 +126,28 @@ Não há botão de energia separado.
 | :--- | :--- |
 | **USB-C D−** | GPIO 19 (USB nativa, fixo) |
 | **USB-C D+** | GPIO 20 (USB nativa, fixo) |
-| **USB-C VBUS (5 V)** → divisor 100 kΩ / 100 kΩ | GPIO 2 (HIGH = cabo ligado) |
-| **Bateria (+)** → divisor 100 kΩ / 100 kΩ, com 100 nF do GPIO 1 ao GND | GPIO 1 (ADC: lê metade da tensão) |
+| **Bateria** | medidor MAX17048 no I2C (ver 4b), lido a cada 30 s; abaixo de 5% o player desliga sozinho |
 | **USB-C CC1 e CC2** | 5,1 kΩ cada para o GND (sem isso, carregador USB-C não libera os 5 V) |
 | **USB-C VBUS** | entrada do carregador da bateria |
 
 > **Carregador:** o TP4056 carrega, mas o player não roda direito ligado na carga ao mesmo tempo. Um CI com caminho de energia (power-path, ex.: IP5306 ou BQ24074) deixa tocar música com o cabo ligado.
 >
-> **Regulador:** use um buck-boost de 3,3 V (a célula vai de 4,2 V a 3 V) ligado direto no pino 3V3 da placa. Gasta menos que subir para 5 V e passar pelo regulador da DevKitC.
+> **Regulador:** use um buck-boost de 3,3 V (a célula vai de 4,2 V a 3 V) ligado direto no pino 3V3 da placa.
 >
 > **Proteção:** use uma bateria com placa de proteção (corta em ~3 V) e, de preferência, um ESD nas linhas de dados (ex.: USBLC6-2).
 >
-> **Na DevKitC de testes:** a porta "USB" da placa já é a USB nativa (GPIO 19/20), então o Modo USB funciona nela. Sem os divisores nos GPIO 1 e 2, a bateria aparece como 0% e o cabo como desligado.
+> **Modo USB:** sai ao ejetar no PC ou apertando **Anterior**.
+
+---
+
+## 🧠 8. Placa N16R8 (opcional)
+
+Com a ESP32-S3 N16R8 (16 MB de flash, 8 MB de PSRAM) use `pio run -e n16r8`: o buffer de áudio vai para a PSRAM e cresce de 16 KB para 128 KB (menos engasgo com SD lento). Nessa placa os GPIO 35, 36 e 37 são da PSRAM: não use.
 
 ---
 
 ## 📌 GPIOs livres
 
-38, 47 e 48 (o 48 é o LED RGB da DevKitC). Evite 0, 3, 45 e 46 (pinos de boot).
+48 (LED RGB da DevKitC). Evite 3, 45 e 46 (pinos de boot).
+
+> **GPIO 0 = botão BOOT** (já vem na DevKitC): com o player ligado, troca a fita entre as variantes A e B (depuração). Não segure ao ligar a placa, senão ela entra no modo de gravação.

@@ -24,7 +24,7 @@ O coração do projeto roda em **C++**, focando em controle de baixo nível e pe
 **Stack e Ferramentas:**
 * C++ / Arduino framework
 * PlatformIO
-* LVGL 8.3 + SquareLine Studio (Interface)
+* LVGL 8.3 (Interface; a tela cassete é desenhada em código, em `view/Cassette`)
 * TFT_eSPI (Driver do display)
 * ESP8266Audio (Decodificador MP3 + saída I2S)
 * JPEGDEC e PNGdec (Capas do álbum)
@@ -34,7 +34,8 @@ O coração do projeto roda em **C++**, focando em controle de baixo nível e pe
 **Hardware Principal:**
 * Microcontrolador: **ESP32-S3 (DevKitC-1)**
 * Interface Visual: **Display ILI9341 (320x240)**
-* Navegação: **Rotary Encoder + 4 botões**
+* Navegação: **roda com clique + Anterior, Play, Próxima, Energia e FN** (layout Walkman)
+* Toque capacitivo **FT6206** e medidor de bateria **MAX17048** (I2C)
 * Armazenamento: **Módulo de Cartão SD**
 * Saída: **DAC PCM5102A (I2S) e conexão P2**
 
@@ -42,18 +43,27 @@ A pinagem completa está em [`KiMusic/Documentação/Pinagem.md`](KiMusic/Docume
 
 ---
 
-## 🎮 Controles
+## 🎮 Controles (layout Walkman)
 
-| Botão | Menu fechado | Menu aberto |
+| Controle | Tela de música | Menu aberto |
 | :--- | :--- | :--- |
-| **Encoder (girar)** | Volume ou posição, conforme o modo | — (no menu só os botões navegam) |
-| **Central (clique)** | Play / Pause | Escolhe o item |
-| **Central (toque duplo)** | Abre o menu (não pausa nem dá Play) | Fecha o menu |
-| **Central (segurar 2 s, desligado)** | Liga | — |
-| **Vol** (cima) | Liga/desliga o modo Volume (mostra a barra) | Sobe (no brilho: aumenta) |
-| **Pos** (baixo) | Liga/desliga o modo Posição (5 s por passo) | Desce (no brilho: diminui) |
-| **Prev** (esquerda) | Volta ao início da música; se ela acabou de começar, vai para a anterior | Volta uma página |
-| **Next** (direita) | Próxima música | Escolhe o item (como o central) |
+| **Roda (girar)** | Volume (a barra aparece por 1 s) | Move a seleção (no brilho: ajusta) |
+| **Roda (clique)** | Abre o menu (segurar 1 s: lista de músicas) | Escolhe o item |
+| **Anterior** | Volta ao início da música; se ela acabou de começar, vai para a anterior (segurar: −5 s a cada 300 ms) | Volta uma página |
+| **Próxima** | Próxima música (segurar: +5 s a cada 300 ms) | — |
+| **Play/Pause** | Toca / pausa | Fecha o menu |
+| **Energia** | Toque: apaga/acende a tela. Segurar 2 s e soltar: desliga. Desligado, segurar 2 s: liga | Igual |
+| **FN** (toque curto) | Liga o toque na tela por 10 s (LED do FN aceso) | Igual |
+| **FN** (segurar 3 s) | Trava/destrava os controles ("HOLD"; só Energia e FN funcionam) | Igual |
+| **FN + Play** | Aleatório liga/desliga | — |
+| **FN + Próxima** | Repetir: Desligado → Todas → Uma | — |
+| **FN + Anterior** | Favorita a música atual | — |
+| **FN + roda** | Brilho ±5% (salvo ao soltar o FN) | — |
+| **FN + clique da roda** | Girar a tela (retrato) — ainda não feito | — |
+
+* **Tela apagada:** a roda (volume) e o Play continuam funcionando, como num Walkman; os outros botões só acendem a tela.
+* **Toque:** fica desligado para não tocar nada no bolso. Com o FN, dá para tocar numa linha do menu para escolhê-la.
+* **Tela cassete:** duas variantes. A (padrão): fita na tela inteira com a capa na etiqueta. B: fita em cima e faixa de informações embaixo (`pio run -e variant-b`, ou `KIMUSIC_UI_VARIANT` no `Config.hpp`). Para comparar, o botão **BOOT** da placa (GPIO 0; no Wokwi, o botão "UI (BOOT)") troca A ↔ B com a música tocando. Os carretéis giram tocando e o rolo de fita diminui de um lado e cresce do outro conforme a música anda.
 
 ### Menu
 
@@ -65,16 +75,16 @@ Menu
  ├─ Repetir: <modo> ......... Desligado → Todas → Uma
  ├─ Favoritar música ........ adiciona a música atual na playlist "Favoritas"
  ├─ Configurações
- │   ├─ Brilho: NN% ......... clique, Vol/Pos ajustam (10% a 100%), clique para salvar
- │   ├─ Desligar tela ....... apaga só a tela; a música continua (qualquer botão acende)
- │   ├─ Modo USB (PC) ....... o cartão vira pendrive no PC; ejete no PC (ou aperte Prev) para voltar
- │   ├─ Desligar ............ desliga o aparelho (para ligar: segurar o central 2 s)
+ │   ├─ Brilho: NN% ......... clique, a roda ajusta (10% a 100%), clique para salvar
+ │   ├─ Desligar tela ....... apaga só a tela; a música continua (Energia acende)
+ │   ├─ Modo USB (PC) ....... o cartão vira pendrive no PC; ejete no PC (ou aperte Anterior) para voltar
+ │   ├─ Desligar ............ desliga o aparelho (para ligar: segurar Energia 2 s)
  │   └─ Voltar
  └─ Voltar .................. fecha o menu
 ```
 
-* **Modo USB:** ligue o USB-C no PC e escolha Configurações → Modo USB. A música para e o cartão aparece no Windows como unidade: copie as músicas e rode `python tools/fetch_covers.py E:\`. Ejete a unidade no Windows; o player lê o cartão de novo e volta para a tela de músicas. Apertar Prev (ou tirar o cabo) também sai, mas sem ejetar pode corromper o cartão.
-* **Bateria:** a porcentagem aparece no canto superior direito (raio = cabo ligado). No Wokwi, o potenciômetro "Bateria" e a chave "Cabo USB" fazem esse papel.
+* **Modo USB:** ligue o USB-C no PC e escolha Configurações → Modo USB. A música para e o cartão aparece no Windows como unidade: copie as músicas e rode `python tools/fetch_covers.py E:\`. Ejete a unidade no Windows; o player lê o cartão de novo e volta para a tela de músicas. Apertar Anterior também sai, mas sem ejetar pode corromper o cartão.
+* **Bateria:** a porcentagem aparece na tela (medidor MAX17048, lido a cada 30 s). Abaixo de 5% o player avisa e desliga sozinho. No Wokwi não há medidor: a bateria não aparece.
 * **Aleatório Playlist:** embaralha a lista atual. **Geral:** passa para todas as músicas do SD e embaralha.
 * **Repetir Desligado:** no fim da lista volta para a primeira música e pausa. **Todas:** continua tocando. **Uma:** repete a atual.
 * Brilho, volume e Repetir ficam salvos e voltam iguais ao ligar.
@@ -109,20 +119,21 @@ Linhas com `#` são ignoradas; um nome sem pasta é procurado em `/music`.
 KiMusic/
 ├─ src/
 │  ├─ main.cpp      setup()/loop(): cria e liga os módulos
-│  ├─ App           lê os botões e chama Player/Menu/Device
+│  ├─ App           lê a roda e os botões (tarefa própria) e entrega ao InputRouter
 │  ├─ Config.hpp    pinagem e constantes
-│  ├─ core/         regras do player e do menu (sem Arduino, testadas no PC)
-│  ├─ input/        Encoder, Button (clique e pressão longa)
+│  ├─ core/         Player, Menu e InputRouter (o que cada botão faz); sem Arduino, testados no PC
+│  ├─ input/        Encoder, Button (clique, segurar e repetir)
 │  ├─ storage/      TrackList, SdCatalog (músicas e playlists do SD), DemoSource
-│  ├─ system/       AudioEngine (MP3 → PCM5102A), Device (brilho/ajustes), Power
-│  ├─ view/         Screen (LVGL) e ScreenView (liga o núcleo à tela)
-│  └─ UI/           gerado pelo SquareLine Studio — não editar à mão
+│  ├─ system/       AudioEngine (MP3 → PCM5102A), Device (brilho/ajustes/bateria), Power,
+│  │                Touch (FT6206), FuelGauge (MAX17048)
+│  ├─ view/         Screen (LVGL), Cassette (tela Walkman) e ScreenView
+│  └─ UI/           tela antiga (iPod, SquareLine) — fora do build, só referência
 ├─ lib/
 │  ├─ media/        Mp3Info (tags/duração) e CoverDecoder (capa JPEG)
 └─ test/host/       testes no PC
 ```
 
-Fluxo: **botões → App → Player/Menu → ScreenView → Screen** e **Player → AudioEngine → DAC**
+Fluxo: **botões → App → InputRouter → Player/Menu → ScreenView → Screen** e **Player → AudioEngine → DAC**
 
 ### Simulação no Wokwi
 
@@ -144,11 +155,15 @@ O Wokwi não simula estas partes. Elas compilam e a lógica foi revisada, mas s�
 | :--- | :--- | :--- |
 | **Som (saída I2S de 32 bits com volume)** | O Wokwi não tem I2S no ESP32-S3; o firmware do Wokwi é compilado sem áudio (`KIMUSIC_NO_AUDIO`) | Tocar no volume 5, 25 e 100: sem chiado nem distorção, e o volume baixo sem "degraus" |
 | **Luz de fundo em PWM de 25 kHz** | O Wokwi ignora a luz de fundo | Fone ligado, música pausada, brilho em 50%: não pode apitar |
-| **Chave dos módulos (MOSFET no GPIO 4)** | Não há MOSFET no `diagram.json` | Desligar pelo menu e medir o consumo com multímetro; ao religar, o SD e a tela voltam |
-| **Desligar / apagar a tela** | O Wokwi ignora o sono do display e a luz de fundo | Menu → Configurações → Desligar tela / Desligar |
+| **Chave dos módulos (MOSFET no GPIO 1)** | Não há MOSFET no `diagram.json` | Desligar pelo menu e medir o consumo com multímetro; ao religar, o SD e a tela voltam |
+| **Desligar / apagar a tela** | O Wokwi ignora o sono do display e a luz de fundo (o log mostra "Tela apagada") | Toque na Energia apaga; segurar 2 s desliga |
 | **Modo USB (pendrive)** | Não há USB no simulador | Cabo no PC: o cartão aparece como disco; ejetar volta para o player |
-| **Bateria e cabo USB-C** | O potenciômetro do Wokwi só imita a tensão | Conferir a % com um multímetro na bateria (3,3 V = 0%, 4,2 V = 100%) |
-| **Clique central do encoder** | No Wokwi o clique no botão do KY-040 nem sempre chega ao firmware (igual no commit anterior) | Toque = Play/Pause, toque duplo = menu |
+| **Medidor de bateria (MAX17048, I2C)** | Não existe no Wokwi | A % aparece em até 30 s; conferir com multímetro (3,3 V ≈ 0%, 4,2 V = 100%) |
+| **Toque capacitivo (FT6206, I2C)** | O `diagram.json` usa a ILI9341 sem toque | FN, tocar numa linha do menu. Se o ponto cair errado, ajuste o mapeamento em `Touch.cpp` (rotação da tela) |
+| **Combinações com FN (FN + Play/Próxima/Anterior/roda)** | No Wokwi o mouse só aperta um botão por vez | Cobertas pelos testes no PC; na placa, conferir Aleatório, Repetir, Favoritar e brilho |
+| **Placa N16R8 (PSRAM)** | O diagrama usa a DevKitC N8 | `pio run -e n16r8 -t upload`; tocar uma música inteira sem engasgo |
+| **Ligar segurando Energia** | O Wokwi não acorda do deep sleep | Desligado, segurar Energia 2 s e soltar: a tela tem que continuar acesa (o aperto que ligou não conta como toque) |
+| **Clique da roda** | No Wokwi o clique no botão do KY-040 nem sempre chega ao firmware (igual nas versões anteriores) | Clique = menu, segurar 1 s = lista de músicas |
 | **Subpastas com muitas músicas** | O cartão do Wokwi tem só 3 músicas | Pôr `/music/Artista/Álbum/*.mp3` e conferir a ordem e o tempo de inicialização |
 
 ---

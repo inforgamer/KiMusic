@@ -29,17 +29,6 @@ void Screen::flushDisplay(
     lv_disp_flush_ready(disp);
 }
 
-void Screen::formatTime(char *out, size_t size, uint32_t seconds)
-{
-    snprintf(
-        out,
-        size,
-        "%02lu:%02lu",
-        (unsigned long)(seconds / 60),
-        (unsigned long)(seconds % 60)
-    );
-}
-
 // As fontes (src/fonts) tem ASCII, Latin-1 (acentos, c cedilha) e aspas/travessao
 // tipograficos. O resto vira '?' (a LVGL nao desenharia nada) e UTF-8 invalido e corrigido.
 static bool inFont(uint32_t cp)
@@ -87,13 +76,6 @@ void Screen::toDisplayText(const char *utf8, char *out, size_t size)
     out[n] = '\0';
 }
 
-void Screen::setHighlight(lv_obj_t *obj, bool on)
-{
-    lv_obj_set_style_outline_width(obj, on ? 2 : 0, LV_PART_MAIN);
-    lv_obj_set_style_outline_pad(obj, 2, LV_PART_MAIN);
-    lv_obj_set_style_outline_color(obj, lv_color_white(), LV_PART_MAIN);
-}
-
 void Screen::init()
 {
     tft.init();
@@ -110,51 +92,23 @@ void Screen::init()
     displayDriver.user_data = this;
     lv_disp_drv_register(&displayDriver);
 
-    ui_init();
-
-    // Largura fixa; artista e album longos terminam em reticencias.
-    constexpr lv_coord_t textWidth = 130;
-    lv_obj_t *labels[] = { ui_MusicName, ui_Band, ui_Album };
-    for (lv_obj_t *label : labels) {
-        lv_obj_set_width(label, textWidth);
-        lv_obj_set_x(label, 75);
-        lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-    }
-    // Nome da musica longo rola em loop (efeito letreiro) em vez de cortar com "...".
-    lv_label_set_long_mode(ui_MusicName, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    // Altura de uma linha: a rolagem redesenha o titulo a cada quadro, e com a altura
-    // automatica a area ia ate a linha do album (150x41 px em vez de 130x22).
-    lv_obj_set_height(ui_MusicName, lv_font_get_line_height(&lv_font_montserrat_18));
-
-    lv_obj_add_flag(ui_volume, LV_OBJ_FLAG_HIDDEN);   // aparece so no modo volume
-
-    createCover();
+    cassette.create(lv_scr_act());
     createMenu();
 
+    noticeLabel = lv_label_create(lv_layer_top());
+    lv_obj_set_style_text_font(noticeLabel, &lv_font_montserrat_16, LV_PART_MAIN);
+    lv_obj_set_style_text_color(noticeLabel, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(noticeLabel, lv_color_hex(0x202024), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(noticeLabel, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_color(noticeLabel, lv_color_hex(0xE8732C), LV_PART_MAIN);
+    lv_obj_set_style_border_width(noticeLabel, 1, LV_PART_MAIN);
+    lv_obj_set_style_radius(noticeLabel, 8, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(noticeLabel, 12, LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(noticeLabel, 6, LV_PART_MAIN);
+    lv_obj_align(noticeLabel, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_add_flag(noticeLabel, LV_OBJ_FLAG_HIDDEN);
+
     lastTick = millis();
-}
-
-void Screen::createCover()
-{
-    // Icone de nota musical enquanto nao ha capa.
-    coverPlaceholder = lv_label_create(ui_AlbumCover);
-    lv_label_set_text(coverPlaceholder, LV_SYMBOL_AUDIO);
-    lv_obj_set_style_text_font(coverPlaceholder, &lv_font_montserrat_18, LV_PART_MAIN);
-    lv_obj_center(coverPlaceholder);
-
-    memset(&coverImage, 0, sizeof(coverImage));
-    coverImage.header.cf = LV_IMG_CF_TRUE_COLOR;
-    coverImage.header.w = CoverDecoder::COVER_SIZE;
-    coverImage.header.h = CoverDecoder::COVER_SIZE;
-    coverImage.data_size = sizeof(coverPixels);
-    coverImage.data = reinterpret_cast<const uint8_t *>(coverPixels);
-
-    // A imagem fica no mesmo lugar de ui_AlbumCover, por cima dele.
-    coverObj = lv_img_create(ui_Center);
-    lv_img_set_src(coverObj, &coverImage);
-    lv_obj_set_align(coverObj, LV_ALIGN_CENTER);
-    lv_obj_set_pos(coverObj, lv_obj_get_x_aligned(ui_AlbumCover), lv_obj_get_y_aligned(ui_AlbumCover));
-    lv_obj_add_flag(coverObj, LV_OBJ_FLAG_HIDDEN);
 }
 
 // -----------------------------------------------------------------------------
@@ -195,6 +149,7 @@ void Screen::showMessage(const char *text)
     lv_obj_t *label = lv_label_create(overlay);
     lv_label_set_text(label, shown);
     lv_obj_set_style_text_font(label, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_center(label);
 
     lv_refr_now(nullptr);   // desenha agora (o loop pode nao rodar mais)
@@ -210,6 +165,8 @@ void Screen::hideMessage()
 
 void Screen::powerDown()
 {
+    awake = false;
+    cassette.setAwake(false);   // para a animacao dos carreteis
     setBrightness(0);
     tft.writecommand(0x28);   // ILI9341: DISPOFF
     delay(20);
@@ -223,6 +180,8 @@ void Screen::wakeUp(int brightness)
     delay(120);               // o controlador pede 120 ms antes do proximo comando
     tft.writecommand(0x29);   // ILI9341: DISPON
 
+    awake = true;
+    cassette.setAwake(true);
     // Redesenha a tela inteira antes de acender a luz (sem mostrar lixo).
     lv_obj_invalidate(lv_scr_act());
     lv_refr_now(nullptr);
@@ -230,25 +189,133 @@ void Screen::wakeUp(int brightness)
 }
 
 // -----------------------------------------------------------------------------
-//  Capa
+//  Tela de musica
 // -----------------------------------------------------------------------------
+
+void Screen::update()
+{
+    uint32_t now = millis();
+    lv_tick_inc(now - lastTick);
+    lastTick = now;
+    cassette.tick(now);
+    if (noticeAt && now - noticeAt >= NOTICE_MS) {
+        noticeAt = 0;
+        lv_obj_add_flag(noticeLabel, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_timer_handler();
+}
+
+void Screen::setMusicInfo(const char *title, const char *artist, const char *album)
+{
+    char t[128], a[96], al[96];
+    toDisplayText(title, t, sizeof(t));
+    toDisplayText(artist, a, sizeof(a));
+    toDisplayText(album, al, sizeof(al));
+    cassette.setMusicInfo(t, a, al);
+}
+
+void Screen::setStatus(bool playing)
+{
+    cassette.setPlaying(playing);
+}
+
+void Screen::setVolume(int volume)
+{
+    cassette.setVolume(volume, lastTick ? millis() : 0);
+}
+
+void Screen::setProgress(uint32_t elapsed, uint32_t duration)
+{
+    cassette.setProgress(elapsed, duration);
+}
+
+void Screen::setBattery(int percent)
+{
+    cassette.setBattery(percent);
+}
+
+void Screen::setModes(ShuffleMode shuffle, RepeatMode repeat)
+{
+    cassette.setModes(shuffle, repeat);
+}
+
+void Screen::setControls(bool locked, bool touch)
+{
+    cassette.setControls(locked, touch);
+}
+
+void Screen::showNotice(const char *text)
+{
+    char shown[64];
+    toDisplayText(text, shown, sizeof(shown));
+    lv_label_set_text(noticeLabel, shown);
+    lv_obj_clear_flag(noticeLabel, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(noticeLabel);
+    noticeAt = millis() | 1;   // nunca 0 (0 = sem aviso)
+}
+
+// -----------------------------------------------------------------------------
+//  Capa: 140x140 decodificada -> 70x70 na etiqueta (media de 2x2 pixels)
+// -----------------------------------------------------------------------------
+
+static inline uint16_t unswap(uint16_t v) { return (uint16_t)((v >> 8) | (v << 8)); }
 
 void Screen::showCover(bool visible)
 {
     if (visible) {
-        lv_img_cache_invalidate_src(&coverImage);   // o conteudo do buffer mudou
-        lv_obj_clear_flag(coverObj, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_invalidate(coverObj);
-    } else {
-        lv_obj_add_flag(coverObj, LV_OBJ_FLAG_HIDDEN);
+        const int src = CoverDecoder::COVER_SIZE;
+        const int dst = Cassette::THUMB;
+        static_assert(CoverDecoder::COVER_SIZE == 2 * Cassette::THUMB, "capa = 2x a etiqueta");
+        lv_color_t *out = cassette.thumbBuffer();
+        for (int y = 0; y < dst; y++) {
+            for (int x = 0; x < dst; x++) {
+                uint32_t r = 0, g = 0, b = 0;
+                for (int dy = 0; dy < 2; dy++) {
+                    for (int dx = 0; dx < 2; dx++) {
+                        uint16_t p = unswap(coverPixels[(2 * y + dy) * src + 2 * x + dx].full);
+                        r += p >> 11;
+                        g += (p >> 5) & 0x3F;
+                        b += p & 0x1F;
+                    }
+                }
+                uint16_t avg = (uint16_t)(((r / 4) << 11) | ((g / 4) << 5) | (b / 4));
+                out[y * dst + x].full = unswap(avg);
+            }
+        }
     }
+    cassette.showThumb(visible);
+}
+
+// -----------------------------------------------------------------------------
+//  Menu
+// -----------------------------------------------------------------------------
+
+void Screen::onRowTapped(lv_event_t *e)
+{
+    Screen *self = static_cast<Screen *>(lv_event_get_user_data(e));
+    lv_obj_t *row = lv_event_get_target(e);
+    for (int i = 0; i < MENU_ROWS; i++) {
+        if (self->menuRows[i] == row) {
+            self->tappedRow = i;
+        }
+    }
+}
+
+int Screen::takeTappedRow()
+{
+    int row = tappedRow;
+    tappedRow = -1;
+    return row;
 }
 
 void Screen::createMenu()
 {
     menuPanel = lv_obj_create(lv_layer_top());
-    lv_obj_set_size(menuPanel, 240, 196);
+    lv_obj_set_size(menuPanel, 260, 206);
     lv_obj_center(menuPanel);
+    lv_obj_set_style_bg_color(menuPanel, lv_color_hex(0x202024), LV_PART_MAIN);
+    lv_obj_set_style_border_color(menuPanel, lv_color_hex(0xE8732C), LV_PART_MAIN);
+    lv_obj_set_style_text_color(menuPanel, lv_color_white(), LV_PART_MAIN);
     lv_obj_set_style_pad_all(menuPanel, 6, LV_PART_MAIN);
     lv_obj_set_style_pad_row(menuPanel, 2, LV_PART_MAIN);
     lv_obj_set_flex_flow(menuPanel, LV_FLEX_FLOW_COLUMN);
@@ -266,7 +333,10 @@ void Screen::createMenu()
         lv_obj_set_style_pad_hor(row, 6, LV_PART_MAIN);
         lv_obj_set_style_pad_ver(row, 2, LV_PART_MAIN);
         lv_obj_set_style_radius(row, 4, LV_PART_MAIN);
-        lv_obj_set_style_bg_color(row, lv_palette_main(LV_PALETTE_BLUE), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(row, lv_color_hex(0xE8732C), LV_PART_MAIN);
+        // Tocavel: so chega aqui com o toque ligado (Touch devolve "solto" quando desligado).
+        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(row, onRowTapped, LV_EVENT_CLICKED, this);
         menuRows[i] = row;
     }
 
@@ -298,83 +368,4 @@ void Screen::showMenu(const char *title, const char *const *rows, int count, int
 void Screen::hideMenu()
 {
     lv_obj_add_flag(menuPanel, LV_OBJ_FLAG_HIDDEN);
-}
-
-void Screen::update()
-{
-    uint32_t now = millis();
-    lv_tick_inc(now - lastTick);
-    lastTick = now;
-    lv_timer_handler();
-}
-
-void Screen::setMusicInfo(const char *title, const char *artist, const char *album)
-{
-    char text[128];
-
-    toDisplayText(title, text, sizeof(text));
-    lv_label_set_text(ui_MusicName, text);
-
-    toDisplayText(artist, text, sizeof(text));
-    lv_label_set_text(ui_Band, text);
-
-    toDisplayText(album, text, sizeof(text));
-    lv_label_set_text(ui_Album, text);
-}
-
-void Screen::setStatus(bool playing, PlayerMode mode)
-{
-    const char *modeText = "";
-    if (mode == PlayerMode::Volume) {
-        modeText = "  VOL";
-    } else if (mode == PlayerMode::Position) {
-        modeText = "  POS";
-    }
-
-    char text[16];
-    snprintf(text, sizeof(text), "%s%s", playing ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE, modeText);
-    lv_label_set_text(ui_Time, text);
-
-    // A barra de volume so aparece enquanto o modo volume esta ativo.
-    if (mode == PlayerMode::Volume) {
-        lv_obj_clear_flag(ui_volume, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        lv_obj_add_flag(ui_volume, LV_OBJ_FLAG_HIDDEN);
-    }
-
-    setHighlight(ui_Prog, mode == PlayerMode::Position);
-}
-
-void Screen::setBattery(int percent, bool charging)
-{
-    char text[16];
-    snprintf(text, sizeof(text), "%s%d%%", charging ? LV_SYMBOL_CHARGE " " : "", percent);
-    lv_label_set_text(ui_Time1, text);
-}
-
-void Screen::setVolume(int volume)
-{
-    lv_bar_set_value(ui_volume, volume, LV_ANIM_ON);
-}
-
-void Screen::setProgress(uint32_t elapsed, uint32_t duration)
-{
-    if (duration == 0) {
-        duration = 1;
-    }
-    if (elapsed > duration) {
-        elapsed = duration;
-    }
-
-    char text[12];
-
-    formatTime(text, sizeof(text), elapsed);
-    lv_label_set_text(ui_TimeMusic, text);
-
-    text[0] = '-';
-    formatTime(text + 1, sizeof(text) - 1, duration - elapsed);
-    lv_label_set_text(ui_TimeMusicLeft, text);
-
-    lv_bar_set_range(ui_Prog, 0, (int32_t)duration);
-    lv_bar_set_value(ui_Prog, (int32_t)elapsed, LV_ANIM_OFF);
 }

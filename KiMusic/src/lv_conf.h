@@ -397,7 +397,7 @@
  *You can use these fonts as default font too and they will be available globally.
  *E.g. #define LV_FONT_CUSTOM_DECLARE   LV_FONT_DECLARE(my_font_1) LV_FONT_DECLARE(my_font_2)*/
 /*Montserrat 10/14/16/18 com acentos (Latin-1) em src/fonts/, gerada com lv_font_conv
- *(ver src/fonts/README.md); substitui as embutidas, que so tem ASCII.*/
+ *(o comando exato esta no topo de cada .c); substitui as embutidas, que so tem ASCII.*/
 #define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(lv_font_montserrat_10) LV_FONT_DECLARE(lv_font_montserrat_14)                                LV_FONT_DECLARE(lv_font_montserrat_16) LV_FONT_DECLARE(lv_font_montserrat_18)
 
 /*Always set a default font*/

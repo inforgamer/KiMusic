@@ -51,7 +51,11 @@ class AudioEngine : public AudioBackend
     private:
         enum class State : uint8_t { Idle, Playing, Paused };
 
+#ifdef BOARD_HAS_PSRAM
+        static constexpr uint32_t BUFFER_BYTES = 128 * 1024;   // na PSRAM: ~8 s de MP3 a 128 kbps
+#else
         static constexpr uint32_t BUFFER_BYTES = 16 * 1024;
+#endif
         static constexpr uint32_t TASK_STACK = 8 * 1024;   // o libmad usa bastante pilha
         static constexpr UBaseType_t TASK_PRIORITY = 3;   // acima do loop do Arduino (1)
         static constexpr BaseType_t TASK_CORE = 0;

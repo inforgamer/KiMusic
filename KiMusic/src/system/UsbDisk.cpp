@@ -45,7 +45,7 @@ bool onStartStop(uint8_t, bool start, bool loadEject)
 
 } // namespace
 
-void UsbDisk::run(uint8_t vbusPin, uint8_t exitPin)
+void UsbDisk::run(uint8_t exitPin)
 {
     ejected = false;
     msc.vendorID("KiMusic");
@@ -59,18 +59,14 @@ void UsbDisk::run(uint8_t vbusPin, uint8_t exitPin)
     USB.begin();
     Serial.printf("Modo USB: %u setores\r\n", (unsigned)SD.numSectors());
 
-    // Sem o divisor do VBUS (ex.: placa de testes) o pino fica LOW: so sai por
-    // "cabo removido" se o cabo chegou a ser visto.
-    bool sawCable = false;
+    // shortcut: sem pino de VBUS no layout Walkman, tirar o cabo nao sai sozinho; se
+    // precisar, ligar o VBUS num GPIO livre por divisor e voltar a checar aqui.
     while (!ejected && digitalRead(exitPin) == HIGH) {
-        bool cable = digitalRead(vbusPin) == HIGH;
-        if (cable) sawCable = true;
-        else if (sawCable) break;
         delay(20);
     }
     msc.end();
     while (digitalRead(exitPin) == LOW) {
-        delay(10);   // espera soltar: o App nao pode ver esse aperto como Play
+        delay(10);   // espera soltar: o App nao pode ver esse aperto como comando
     }
     Serial.println(ejected ? "Modo USB: ejetado no PC" : "Modo USB: saiu sem ejetar");
 }

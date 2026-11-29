@@ -4,14 +4,6 @@
 #ifndef CORE_TYPES_HPP
 #define CORE_TYPES_HPP
 
-// O que o encoder controla quando o menu esta fechado.
-enum class PlayerMode
-{
-    Normal,     // encoder sem funcao; Anterior/Proxima trocam de musica
-    Volume,     // encoder ajusta o volume (barra de volume visivel)
-    Position    // encoder avanca/volta a musica
-};
-
 // O que acontece quando a musica termina.
 enum class RepeatMode
 {

@@ -15,9 +15,8 @@
 
 namespace UsbDisk
 {
-    // Volta quando o PC ejetar o disco, o cabo sair (vbusPin ia HIGH e foi LOW)
-    // ou o botao exitPin (ligado ao GND) for apertado.
-    void run(uint8_t vbusPin, uint8_t exitPin);
+    // Volta quando o PC ejetar o disco ou o botao exitPin (ligado ao GND) for apertado.
+    void run(uint8_t exitPin);
 }
 
 #endif

@@ -79,12 +79,27 @@ void ScreenView::progressChanged(uint32_t elapsed, uint32_t duration)
     screen.setProgress(elapsed, duration);
 }
 
-void ScreenView::statusChanged(bool playing, PlayerMode mode)
+void ScreenView::statusChanged(bool playing)
 {
-    const char *modeName = mode == PlayerMode::Volume   ? "Volume" :
-                           mode == PlayerMode::Position ? "Posicao" : "Normal";
-    Serial.printf("%s | modo %s\r\n", playing ? "Play" : "Pause", modeName);
-    screen.setStatus(playing, mode);
+    Serial.println(playing ? "Play" : "Pause");
+    screen.setStatus(playing);
+}
+
+void ScreenView::notice(const std::string &text)
+{
+    Serial.printf("Aviso: %s\r\n", text.c_str());
+    screen.showNotice(text.c_str());
+}
+
+void ScreenView::modesChanged(ShuffleMode shuffle, RepeatMode repeat)
+{
+    screen.setModes(shuffle, repeat);
+}
+
+void ScreenView::controlsChanged(bool locked, bool touch)
+{
+    Serial.printf("Controles: %s, toque %s\r\n", locked ? "travados" : "livres", touch ? "ligado" : "desligado");
+    screen.setControls(locked, touch);
 }
 
 void ScreenView::volumeChanged(int volume)

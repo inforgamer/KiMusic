@@ -12,10 +12,38 @@ Menu::Menu(Player &p, PlayerView &v, Catalog *c, DeviceControl *d)
 
 void Menu::open()
 {
-    player.resetMode();   // sai do modo Volume/Posicao para o encoder ficar livre
     notice.clear();
     editingBrightness = false;
     goTo(Page::Main, ITEM_TRACKS);
+}
+
+void Menu::openTracks()
+{
+    notice.clear();
+    editingBrightness = false;
+    goTo(Page::Tracks, (int)player.trackIndex());   // comeca na musica atual
+}
+
+std::string Menu::addFavorite()
+{
+    if (!catalog || player.tracks().path(player.trackIndex()).empty()) {
+        return "Sem cartão SD";                  // musica demo nao tem arquivo
+    }
+    return catalog->addToFavorites(player.tracks(), player.trackIndex())
+               ? "Adicionada às Favoritas" : "Já está nas Favoritas";
+}
+
+void Menu::selectRow(int row)
+{
+    if (!isOpen() || row < 0 || row >= VISIBLE_ROWS) {
+        return;
+    }
+    int item = firstVisible() + row;
+    if (item >= itemCount()) {
+        return;
+    }
+    selection = item;
+    select();
 }
 
 void Menu::close()
@@ -153,13 +181,7 @@ void Menu::selectMain()
             break;
 
         case ITEM_FAVORITE:
-            if (!catalog || player.tracks().path(player.trackIndex()).empty()) {
-                notice = "Sem cartão SD";               // musica demo nao tem arquivo
-            } else if (catalog->addToFavorites(player.tracks(), player.trackIndex())) {
-                notice = "Adicionada às Favoritas";
-            } else {
-                notice = "Já está nas Favoritas";
-            }
+            notice = addFavorite();
             render();
             break;
 
@@ -359,14 +381,18 @@ std::string Menu::title() const
     }
 }
 
+// Janela de VISIBLE_ROWS linhas com o item selecionado no meio (quando possivel).
+int Menu::firstVisible() const
+{
+    int first = selection - VISIBLE_ROWS / 2;
+    if (first > itemCount() - VISIBLE_ROWS) first = itemCount() - VISIBLE_ROWS;
+    return first < 0 ? 0 : first;
+}
+
 void Menu::render()
 {
     const int count = itemCount();
-
-    // Janela de VISIBLE_ROWS linhas com o item selecionado no meio (quando possivel).
-    int first = selection - VISIBLE_ROWS / 2;
-    if (first > count - VISIBLE_ROWS) first = count - VISIBLE_ROWS;
-    if (first < 0) first = 0;
+    int first = firstVisible();
     int last = first + VISIBLE_ROWS;
     if (last > count) last = count;
 

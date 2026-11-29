@@ -31,11 +31,18 @@ class PlayerView
         // Tempo tocado mudou (segundos).
         virtual void progressChanged(uint32_t elapsed, uint32_t duration) = 0;
 
-        // Play/Pause ou modo do encoder mudou.
-        virtual void statusChanged(bool playing, PlayerMode mode) = 0;
+        // Play/Pause mudou.
+        virtual void statusChanged(bool playing) = 0;
 
         // Volume mudou (0..100).
         virtual void volumeChanged(int volume) = 0;
+
+        // Aviso curto por cima da tela (ex.: "Aleatório: ligado"). Some sozinho.
+        virtual void notice(const std::string &text) { (void)text; }
+
+        // Icones da barra de estado: Aleatorio/Repetir (Player) e travado/toque ligado (InputRouter).
+        virtual void modesChanged(ShuffleMode shuffle, RepeatMode repeat) { (void)shuffle; (void)repeat; }
+        virtual void controlsChanged(bool locked, bool touch) { (void)locked; (void)touch; }
 
         // ---- Menu ----
 

@@ -27,8 +27,11 @@ class ScreenView : public PlayerView
 
         void trackChanged(const TrackSource &source, size_t index, const Mp3Info &info) override;
         void progressChanged(uint32_t elapsed, uint32_t duration) override;
-        void statusChanged(bool playing, PlayerMode mode) override;
+        void statusChanged(bool playing) override;
         void volumeChanged(int volume) override;
+        void notice(const std::string &text) override;
+        void modesChanged(ShuffleMode shuffle, RepeatMode repeat) override;
+        void controlsChanged(bool locked, bool touch) override;
         void menuChanged(const std::string &title, const std::vector<std::string> &rows,
                          int selectedRow) override;
         void menuClosed() override;

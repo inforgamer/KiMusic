@@ -1,12 +1,11 @@
 // =============================================================================
-//  system/Device.hpp  -  Brilho, desligar e ajustes salvos
+//  system/Device.hpp  -  Brilho, desligar, bateria e ajustes salvos
 // -----------------------------------------------------------------------------
-//  Implementa DeviceControl (usado pelo Menu e pelo App): brilho, apagar a
-//  tela (a musica continua) e desligar. Tambem guarda os ajustes na memoria
+//  Implementa DeviceControl (usado pelo Menu e pelo InputRouter): brilho, apagar
+//  a tela (a musica continua) e desligar. Tambem guarda os ajustes na memoria
 //  flash (NVS, biblioteca Preferences), para voltarem iguais ao ligar:
-//    - brilho da tela  (salvo a cada mudanca)
-//    - volume e modo Repetir (salvos ao mudar)
-//  E mostra a bateria (ADC) e se o cabo USB-C esta ligado (VBUS), e liga o modo USB.
+//    brilho, volume e Repetir (gravados em saveSettings(), nunca a cada passo).
+//  E mostra a bateria (medidor MAX17048 no I2C) e liga o modo USB.
 // =============================================================================
 #ifndef SYSTEM_DEVICE_HPP
 #define SYSTEM_DEVICE_HPP
@@ -21,16 +20,15 @@
 class Device : public DeviceControl
 {
     public:
-        // usbExitPin: botao que sai do modo USB sem ejetar (Prev: nao tem toque duplo,
-        // entao o aperto chega na hora e pode ser descartado, ver App::discardInput).
+        // usbExitPin: botao que sai do modo USB sem ejetar (Anterior).
         Device(Screen &screen, Player &player, AudioBackend &audio, uint8_t powerButtonPin,
-               uint8_t usbExitPin, uint8_t batteryPin, uint8_t vbusPin);
+               uint8_t usbExitPin);
 
         // Le os ajustes salvos e aplica brilho, volume e Repetir.
         // Chamar depois de screen.init() e antes de player.begin().
         void begin();
 
-        // Chamar no loop: atualiza a bateria na tela (a cada 2 s ou quando o cabo muda).
+        // Chamar no loop: le a bateria a cada Config::BATTERY_PERIOD_MS e desliga se acabar.
         void update(uint32_t nowMs);
 
         // true uma vez depois do modo USB: o PC pode ter mudado o cartao inteiro.
@@ -48,17 +46,15 @@ class Device : public DeviceControl
 
     private:
         static constexpr int BRIGHTNESS_DEFAULT = 80;
-        static constexpr uint32_t BATTERY_PERIOD_MS = 2000;
 
         Screen &screen;
         Player &player;
         AudioBackend &audio;
         uint8_t powerButtonPin;
         uint8_t usbExitPin;
-        uint8_t batteryPin;
-        uint8_t vbusPin;
+        bool gauge = false;          // medidor de bateria respondeu
+        bool batteryRead = false;    // ja leu uma vez
         uint32_t lastBatteryMs = 0;
-        int lastCharging = -1;     // -1: ainda nao mostrou
         bool cardChanged = false;
         Preferences prefs;
         int brightnessPercent = BRIGHTNESS_DEFAULT;

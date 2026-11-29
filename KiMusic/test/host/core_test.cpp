@@ -7,6 +7,7 @@
 #include "test_util.hpp"
 #include "core/Player.hpp"
 #include "core/Menu.hpp"
+#include "core/InputRouter.hpp"
 #include "input/Button.hpp"
 #include "input/Encoder.hpp"
 #include "storage/PlaylistPath.hpp"
@@ -52,8 +53,12 @@ class FakeView : public PlayerView
         int trackChanges = 0;
         uint32_t elapsed = 0, duration = 0;
         bool playing = false;
-        PlayerMode mode = PlayerMode::Normal;
         int volume = -1;
+        std::string lastNotice;
+        int notices = 0;
+        bool locked = false, touch = false;
+        ShuffleMode shuffle = ShuffleMode::Off;
+        RepeatMode repeat = RepeatMode::Off;
         bool menuOpen = false;
         std::string menuTitle;
         std::vector<std::string> menuRows;
@@ -66,8 +71,11 @@ class FakeView : public PlayerView
             trackChanges++;
         }
         void progressChanged(uint32_t e, uint32_t d) override { elapsed = e; duration = d; }
-        void statusChanged(bool p, PlayerMode m) override { playing = p; mode = m; }
+        void statusChanged(bool p) override { playing = p; }
         void volumeChanged(int v) override { volume = v; }
+        void notice(const std::string &t) override { lastNotice = t; notices++; }
+        void modesChanged(ShuffleMode s, RepeatMode r) override { shuffle = s; repeat = r; }
+        void controlsChanged(bool l, bool t) override { locked = l; touch = t; }
         void menuChanged(const std::string &t, const std::vector<std::string> &rows, int sel) override
         {
             menuOpen = true; menuTitle = t; menuRows = rows; menuSelected = sel;
@@ -214,39 +222,26 @@ static void testNextPrevious()
     CHECK_EQ(p.trackIndex(), (size_t)1);
 }
 
-static void testModes()
+static void testVolumeAndSeek()
 {
-    std::printf("Player: modos Volume/Posicao e bloqueios\n");
+    std::printf("Player: volume e avanco com limites\n");
     FakeSource src({100, 100});
     FakeView view;
     Player p(view);
     p.begin(src, 0);
 
-    CHECK_EQ(p.toggleVolumeMode(), true);
-    CHECK_EQ(view.mode == PlayerMode::Volume, true);
-    CHECK_EQ(p.togglePositionMode(), false);   // bloqueado no modo Volume
-    CHECK_EQ(p.next(), false);                 // Proxima/Anterior so no modo Normal
-    CHECK_EQ(p.previous(), false);
-    CHECK_EQ(p.trackIndex(), (size_t)0);
-
-    p.rotate(+200);
+    p.changeVolume(+200);
     CHECK_EQ(p.volume(), Player::VOLUME_MAX);  // limite superior
-    p.rotate(-500);
+    CHECK_EQ(view.volume, Player::VOLUME_MAX);
+    p.changeVolume(-500);
     CHECK_EQ(p.volume(), Player::VOLUME_MIN);  // limite inferior
 
-    CHECK_EQ(p.toggleVolumeMode(), true);      // desliga
-    CHECK_EQ(p.togglePositionMode(), true);
-    CHECK_EQ(p.toggleVolumeMode(), false);     // bloqueado no modo Posicao
-
-    p.rotate(+3);
+    p.seekBy(+3);
     CHECK_EQ(p.elapsed(), 15u);                // 3 passos de 5 s
-    p.rotate(-10);
+    p.seekBy(-10);
     CHECK_EQ(p.elapsed(), 0u);                 // nao fica negativo
-    p.rotate(+100);
+    p.seekBy(+100);
     CHECK_EQ(p.elapsed(), 100u);               // nao passa da duracao
-
-    p.resetMode();
-    CHECK_EQ(view.mode == PlayerMode::Normal, true);
 }
 
 static void testClock()
@@ -379,10 +374,8 @@ static void testAudioPlayback()
     CHECK_EQ(audio.resumes, 1);
     CHECK_EQ(audio.starts, 1);                 // retomou, nao reabriu
 
-    p.toggleVolumeMode();
-    p.rotate(+5);
+    p.changeVolume(+5);
     CHECK_EQ(audio.volume, Player::VOLUME_DEFAULT + 5);
-    p.toggleVolumeMode();
 
     audio.done = true;                         // decodificador chegou ao fim
     run(p, now, 100);
@@ -393,7 +386,7 @@ static void testAudioPlayback()
 
 static void testAudioSeek()
 {
-    std::printf("Audio: posicao pelo encoder so salta quando o encoder para\n");
+    std::printf("Audio: avanco so salta no audio quando para de avancar\n");
     FakeSource src({300}, "Faixa ", true);
     FakeView view;
     FakeAudio audio;
@@ -405,9 +398,8 @@ static void testAudioSeek()
     audio.pos = 10;
     run(p, now, 100);
 
-    p.togglePositionMode();
-    p.rotate(+1);                              // 15 s
-    p.rotate(+1);                              // 20 s
+    p.seekBy(+1);                              // 15 s
+    p.seekBy(+1);                              // 20 s
     CHECK_EQ(p.elapsed(), 20u);
     CHECK_EQ(audio.starts, 1);                 // ainda nao saltou
     run(p, now, 200);
@@ -418,7 +410,7 @@ static void testAudioSeek()
 
     // Pausado: o salto acontece ao dar Play, ja na nova posicao.
     p.togglePlay();
-    p.rotate(+2);                              // 30 s
+    p.seekBy(+2);                              // 30 s
     p.togglePlay();
     CHECK_EQ(audio.startedAt, 30u);
     int starts = audio.starts;
@@ -566,9 +558,7 @@ static void testMenuMain()
     Menu m(p, view, &cat, &dev);
     p.begin(src, 0);
 
-    p.toggleVolumeMode();
     m.open();
-    CHECK_EQ(view.mode == PlayerMode::Normal, true);   // abrir sai do modo Volume
     CHECK_EQ(view.menuOpen, true);
     CHECK_EQ(view.menuTitle, std::string("Menu"));
     std::vector<std::string> expected = {
@@ -807,46 +797,178 @@ static std::vector<std::pair<ButtonEvent, uint32_t>> runButton(Button &b, uint32
 
 static void testButton()
 {
-    std::printf("Botao: toque simples, toque duplo e repique\n");
+    std::printf("Botao: toque, segurar, repetir e repique\n");
     {
-        Button b(0, 400);   // toque simples: Click so depois da janela
-        auto ev = runButton(b, 1500, [](uint32_t t) { return t < 100; });
+        Button b(0, 500, 300);   // toque curto: Click ao soltar, sem LongPress
+        auto ev = runButton(b, 1000, [](uint32_t t) { return t < 100; });
         CHECK_EQ(ev.size(), (size_t)1);
         CHECK_EQ(ev[0].first == ButtonEvent::Click, true);
-        CHECK_EQ(ev[0].second >= 500u, true);          // soltou em ~130 + 400
+        CHECK_EQ(ev[0].second >= 100u, true);           // so depois de soltar
     }
     {
-        Button b(0, 400);   // toque duplo: so DoubleClick, nunca Click
-        auto ev = runButton(b, 2000, [](uint32_t t) {
-            return t < 80 || (t >= 200 && t < 300);
-        });
-        CHECK_EQ(ev.size(), (size_t)1);
-        CHECK_EQ(ev[0].first == ButtonEvent::DoubleClick, true);
+        Button b(0, 500, 300);   // segurou 1,2 s: LongPress, Repeats e LongRelease (sem Click)
+        auto ev = runButton(b, 2000, [](uint32_t t) { return t < 1200; });
+        CHECK_EQ(ev.size(), (size_t)4);                 // ~530 LongPress, ~830 e ~1130 Repeat, soltar
+        CHECK_EQ(ev[0].first == ButtonEvent::LongPress, true);
+        CHECK_EQ(ev[1].first == ButtonEvent::Repeat, true);
+        CHECK_EQ(ev[2].first == ButtonEvent::Repeat, true);
+        CHECK_EQ(ev[3].first == ButtonEvent::LongRelease, true);
     }
     {
-        Button b(0, 400);   // 2o toque tarde demais: dois toques simples
-        auto ev = runButton(b, 3000, [](uint32_t t) {
-            return t < 80 || (t >= 1000 && t < 1080);
-        });
+        Button b(0, 2000);       // chave de energia: sem repeticao
+        auto ev = runButton(b, 3000, [](uint32_t t) { return t < 2500; });
         CHECK_EQ(ev.size(), (size_t)2);
-        CHECK_EQ(ev[0].first == ButtonEvent::Click, true);
-        CHECK_EQ(ev[1].first == ButtonEvent::Click, true);
+        CHECK_EQ(ev[0].first == ButtonEvent::LongPress, true);
+        CHECK_EQ(ev[1].first == ButtonEvent::LongRelease, true);
     }
     {
-        Button b(0, 400);   // repique de 10 ms no meio do aperto nao vira toque duplo
-        auto ev = runButton(b, 1500, [](uint32_t t) {
+        Button b(0, 500);        // repique de 10 ms no meio do aperto nao vira dois toques
+        auto ev = runButton(b, 1000, [](uint32_t t) {
             return t < 200 && !(t >= 100 && t < 110);
         });
         CHECK_EQ(ev.size(), (size_t)1);
         CHECK_EQ(ev[0].first == ButtonEvent::Click, true);
     }
     {
-        Button b(0);        // botao simples: Click na hora do aperto
+        Button b(0);             // botao simples: Click na hora do aperto
         auto ev = runButton(b, 500, [](uint32_t t) { return t >= 50 && t < 150; });
         CHECK_EQ(ev.size(), (size_t)1);
         CHECK_EQ(ev[0].first == ButtonEvent::Click, true);
         CHECK_EQ(ev[0].second < 100u, true);
+        CHECK_EQ(b.isPressed(), false);
     }
+}
+
+// =============================================================================
+//  InputRouter: mapa de controles do layout Walkman
+// =============================================================================
+
+struct RouterRig
+{
+    FakeSource src{{100, 100, 100}, "Faixa ", true};
+    FakeView view;
+    FakeCatalog cat;
+    FakeDevice dev;
+    Player p{view};
+    Menu m{p, view, &cat, &dev};
+    InputRouter r{p, m, dev, view};
+    uint32_t now = 1000;
+
+    RouterRig() { p.begin(src, 0); }
+    void ev(Control c, InputKind k) { r.handle({c, k, now}); }
+    void click(Control c) { ev(c, InputKind::Click); }
+    void wait(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 10) { now += 10; r.update(now); } }
+    void fnTap() { ev(Control::Fn, InputKind::Down); now += 100; ev(Control::Fn, InputKind::Up); }
+};
+
+static void testRouterPlayer()
+{
+    std::printf("Router: roda = volume, Anterior/Proxima, segurar avanca, Play, menu\n");
+    RouterRig g;
+    g.r.rotate(+3, g.now);
+    CHECK_EQ(g.p.volume(), Player::VOLUME_DEFAULT + 3);
+    CHECK_EQ(g.dev.saves, 0);
+    g.wait(InputRouter::SAVE_DELAY_MS + 50);
+    CHECK_EQ(g.dev.saves, 1);                  // volume gravado 5 s depois de parar
+
+    g.click(Control::Next);
+    CHECK_EQ(g.p.trackIndex(), (size_t)1);
+    g.ev(Control::Next, InputKind::Hold);
+    g.ev(Control::Next, InputKind::Repeat);
+    CHECK_EQ(g.p.trackIndex(), (size_t)1);     // segurar nao troca de faixa
+    CHECK_EQ(g.p.elapsed(), 10u);
+    g.ev(Control::Next, InputKind::HoldRelease);
+    CHECK_EQ(g.p.trackIndex(), (size_t)1);
+    g.ev(Control::Previous, InputKind::Hold);
+    CHECK_EQ(g.p.elapsed(), 5u);
+
+    g.click(Control::Play);
+    CHECK_EQ(g.p.isPlaying(), true);
+
+    g.click(Control::Wheel);                   // clique da roda abre o menu
+    CHECK_EQ(g.m.isOpen(), true);
+    CHECK_EQ(g.view.touch, true);              // toque ligado com o menu aberto
+    g.r.rotate(+2, g.now);
+    CHECK_EQ(g.m.selected(), 2);               // roda move a selecao
+    CHECK_EQ(g.p.volume(), Player::VOLUME_DEFAULT + 3);   // e nao mexe no volume
+    g.click(Control::Play);                    // Play fecha o menu
+    CHECK_EQ(g.m.isOpen(), false);
+    CHECK_EQ(g.p.isPlaying(), true);           // sem pausar
+    CHECK_EQ(g.view.touch, false);
+
+    g.ev(Control::Wheel, InputKind::Hold);     // segurar a roda: lista de musicas
+    CHECK_EQ(g.m.page() == Menu::Page::Tracks, true);
+}
+
+static void testRouterFn()
+{
+    std::printf("Router: FN liga o toque, combinacoes, brilho e trava\n");
+    RouterRig g;
+    g.fnTap();
+    CHECK_EQ(g.r.touchEnabled(), true);
+    g.r.update(g.now);
+    CHECK_EQ(g.view.touch, true);
+    g.wait(InputRouter::TOUCH_MS + 50);
+    CHECK_EQ(g.r.touchEnabled(), false);       // apaga sozinho depois de 10 s
+    CHECK_EQ(g.view.touch, false);
+
+    g.ev(Control::Fn, InputKind::Down);        // FN + Play = aleatorio
+    g.click(Control::Play);
+    CHECK_EQ(g.p.shuffle() == ShuffleMode::Playlist, true);
+    CHECK_EQ(g.p.isPlaying(), false);          // nao deu Play
+    CHECK_EQ(g.r.takeLedBlink(), true);
+    g.click(Control::Next);                    // FN + Proxima = Repetir
+    CHECK_EQ(g.p.repeat() == RepeatMode::All, true);
+    CHECK_EQ(g.view.lastNotice, std::string("Repetir: Todas"));
+    g.click(Control::Previous);                // FN + Anterior = Favoritar
+    CHECK_EQ(g.cat.favorites.size(), (size_t)1);
+    int level = g.dev.level;
+    g.r.rotate(+2, g.now);                     // FN + roda = brilho
+    CHECK_EQ(g.dev.level, std::min(100, level + 10));
+    CHECK_EQ(g.p.volume(), Player::VOLUME_DEFAULT);
+    int saves = g.dev.saves;
+    g.now += 50;
+    g.ev(Control::Fn, InputKind::Up);
+    CHECK_EQ(g.dev.saves, saves + 1);          // brilho gravado ao soltar o FN
+    CHECK_EQ(g.r.touchEnabled(), false);       // FN usado como modificador nao liga o toque
+
+    g.ev(Control::Fn, InputKind::Down);        // FN segurado 3 s: trava
+    g.wait(InputRouter::FN_LOCK_MS + 50);
+    g.ev(Control::Fn, InputKind::Up);
+    CHECK_EQ(g.r.isLocked(), true);
+    CHECK_EQ(g.view.locked, true);
+    size_t track = g.p.trackIndex();
+    g.click(Control::Next);
+    g.r.rotate(+5, g.now);
+    CHECK_EQ(g.p.trackIndex(), track);         // travado: nada responde
+    CHECK_EQ(g.view.lastNotice, std::string("Travado"));
+    g.ev(Control::Fn, InputKind::Down);
+    g.wait(InputRouter::FN_LOCK_MS + 50);
+    g.ev(Control::Fn, InputKind::Up);
+    CHECK_EQ(g.r.isLocked(), false);           // segurar de novo destrava
+}
+
+static void testRouterPower()
+{
+    std::printf("Router: chave de energia e tela apagada\n");
+    RouterRig g;
+    g.click(Control::Power);
+    CHECK_EQ(g.dev.screenIsOff, true);
+    g.r.rotate(+2, g.now);                     // tela apagada: a roda ainda e volume
+    CHECK_EQ(g.p.volume(), Player::VOLUME_DEFAULT + 2);
+    CHECK_EQ(g.dev.screenIsOff, true);
+    g.click(Control::Play);                    // e o Play tambem
+    CHECK_EQ(g.p.isPlaying(), true);
+    g.click(Control::Next);                    // o resto so acende
+    CHECK_EQ(g.dev.screenIsOff, false);
+    CHECK_EQ(g.p.trackIndex(), (size_t)0);
+
+    g.ev(Control::Power, InputKind::Hold);
+    CHECK_EQ(g.view.lastNotice, std::string("Solte para desligar"));
+    CHECK_EQ(g.dev.powerOffs, 0);
+    g.ev(Control::Power, InputKind::HoldRelease);
+    CHECK_EQ(g.dev.powerOffs, 1);
+    CHECK_EQ(g.dev.saves >= 1, true);          // volume pendente gravado antes de desligar
 }
 
 // =============================================================================
@@ -902,7 +1024,7 @@ int main()
     testPlaylistPaths();
     testBegin();
     testNextPrevious();
-    testModes();
+    testVolumeAndSeek();
     testClock();
     testRepeatModes();
     testInvalidTrack();
@@ -916,6 +1038,9 @@ int main()
     testMenuTracks();
     testMenuPlaylists();
     testMenuSettings();
+    testRouterPlayer();
+    testRouterFn();
+    testRouterPower();
 
     std::printf(testFailures() ? "\n%d FALHA(S)\n" : "\nTodos os testes passaram.\n", testFailures());
     return testFailures() ? 1 : 0;

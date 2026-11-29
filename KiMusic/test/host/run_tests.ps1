@@ -41,7 +41,8 @@ foreach ($src in Get-ChildItem "$pngdec/*.c") {
 
 Invoke-Test 'mp3info_test' @('test/host/mp3info_test.cpp', 'lib/media/Mp3Info.cpp') @('SD/music/music.mp3')
 Invoke-Test 'cover_test'   (@('test/host/cover_test.cpp', 'lib/media/Mp3Info.cpp', 'lib/media/CoverDecoder.cpp') + $imageObjs) @('SD/cover/music.jpg', "$out/cover_out.bmp")
-Invoke-Test 'core_test'    @('test/host/core_test.cpp', 'src/core/Player.cpp', 'src/core/Menu.cpp') @()
+Invoke-Test 'title_test'   @('test/host/title_test.cpp', 'lib/media/TitleText.cpp', 'lib/media/Mp3Info.cpp') @()
+Invoke-Test 'core_test'    @('test/host/core_test.cpp', 'src/core/Player.cpp', 'src/core/Menu.cpp', 'src/core/InputRouter.cpp') @()
 
 if ($failed) { Write-Host "`n$failed conjunto(s) de testes falharam." -ForegroundColor Red; exit 1 }
 Write-Host "`nTodos os conjuntos de testes passaram." -ForegroundColor Green

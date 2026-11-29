@@ -10,13 +10,13 @@ void Player::begin(const TrackSource &src, uint32_t nowMs)
     source = &src;
     now = nowMs;
     playing = false;
-    currentMode = PlayerMode::Normal;
 
     buildOrder(0);
     loadAt(0);
     if (audio) audio->setVolume(currentVolume);
     view.volumeChanged(currentVolume);
     notifyStatus();
+    notifyModes();
 }
 
 // -----------------------------------------------------------------------------
@@ -81,11 +81,13 @@ void Player::setShuffle(ShuffleMode mode, const TrackSource *all)
         if (!found) {
             loadAt(0);     // a musica atual nao esta na lista geral: comeca outra
         }
+        notifyModes();
         return;
     }
 
     shuffleMode = mode;
     buildOrder(trackIndex());   // a musica atual continua tocando, so a ordem muda
+    notifyModes();
 }
 
 void Player::setSource(const TrackSource &src, size_t startIndex, bool play)
@@ -102,6 +104,7 @@ void Player::setSource(const TrackSource &src, size_t startIndex, bool play)
     playing = play;
     loadAt(position);
     notifyStatus();
+    notifyModes();
 }
 
 // -----------------------------------------------------------------------------
@@ -112,7 +115,7 @@ void Player::update(uint32_t nowMs)
 {
     now = nowMs;
 
-    // Salto de posicao adiado: so reabre o audio quando o encoder parou.
+    // Salto de posicao adiado: so reabre o audio quando o avanco parou.
     if (seekPending && now - seekRequestedAt >= SEEK_DELAY_MS) {
         seekPending = false;
         if (playing) {
@@ -236,33 +239,24 @@ void Player::restartTrack()
     }
 }
 
-bool Player::next()
+void Player::next()
 {
-    if (currentMode != PlayerMode::Normal) {
-        return false;
-    }
     if (position + 1 >= order.size() && shuffleMode != ShuffleMode::Off) {
         buildOrder(nextRandom() % order.size());
         loadAt(0);
     } else {
         loadAt(position + 1);
     }
-    return true;
 }
 
-bool Player::previous()
+void Player::previous()
 {
-    if (currentMode != PlayerMode::Normal) {
-        return false;
-    }
-
     // Ja tocou um pouco: volta ao inicio. Acabou de comecar: musica anterior.
     if (elapsedSeconds > RESTART_THRESHOLD) {
         restartTrack();
     } else {
         loadAt(position == 0 ? order.size() - 1 : position - 1);
     }
-    return true;
 }
 
 void Player::playTrack(size_t index)
@@ -323,45 +317,8 @@ void Player::audioHalt()
 }
 
 // -----------------------------------------------------------------------------
-//  Modos e encoder
+//  Volume e posicao
 // -----------------------------------------------------------------------------
-
-bool Player::toggleVolumeMode()
-{
-    if (currentMode == PlayerMode::Position) {
-        return false;
-    }
-    currentMode = (currentMode == PlayerMode::Volume) ? PlayerMode::Normal : PlayerMode::Volume;
-    notifyStatus();
-    return true;
-}
-
-bool Player::togglePositionMode()
-{
-    if (currentMode == PlayerMode::Volume) {
-        return false;
-    }
-    currentMode = (currentMode == PlayerMode::Position) ? PlayerMode::Normal : PlayerMode::Position;
-    notifyStatus();
-    return true;
-}
-
-void Player::resetMode()
-{
-    if (currentMode != PlayerMode::Normal) {
-        currentMode = PlayerMode::Normal;
-        notifyStatus();
-    }
-}
-
-void Player::rotate(int delta)
-{
-    if (currentMode == PlayerMode::Volume) {
-        setVolume(currentVolume + delta);
-    } else if (currentMode == PlayerMode::Position) {
-        seek(delta);
-    }
-}
 
 void Player::setVolume(int value)
 {
@@ -372,7 +329,7 @@ void Player::setVolume(int value)
     view.volumeChanged(currentVolume);
 }
 
-void Player::seek(int steps)
+void Player::seekBy(int steps)
 {
     int64_t target = (int64_t)elapsedSeconds + (int64_t)steps * POSITION_STEP;
     if (target < 0) target = 0;
@@ -381,7 +338,7 @@ void Player::seek(int steps)
     lastSecond = now;
     notifyProgress();
 
-    // O audio so salta depois que o encoder parar (ver update()).
+    // O audio so salta depois que o avanco parar (ver update()).
     if (usesAudio()) {
         seekPending = true;
         seekRequestedAt = now;
@@ -395,4 +352,5 @@ void Player::cycleRepeat()
 {
     repeatMode = (repeatMode == RepeatMode::Off) ? RepeatMode::All :
                  (repeatMode == RepeatMode::All) ? RepeatMode::One : RepeatMode::Off;
+    notifyModes();
 }

@@ -1,7 +1,7 @@
 // =============================================================================
 //  core/Menu.hpp  -  Navegacao do menu
 // -----------------------------------------------------------------------------
-//  Aberto com toque duplo no botao central (ver App). Paginas:
+//  Aberto com o clique da roda (ver InputRouter). Paginas:
 //
 //    Menu
 //     |- Musicas ............... musicas da lista atual; escolher uma toca ela (+ Voltar)
@@ -10,18 +10,20 @@
 //     |- Repetir: <modo> ....... Desligado -> Todas -> Uma
 //     |- Favoritar musica ...... adiciona a musica atual na playlist Favoritas
 //     |- Configuracoes
-//     |    |- Brilho: NN% ...... clique para ajustar com o encoder, clique para salvar
+//     |    |- Brilho: NN% ...... clique para ajustar com a roda, clique para salvar
 //     |    |- Desligar tela .... apaga so a tela; a musica continua
-//     |    |- Desligar ......... desliga o aparelho (para ligar: segurar o central 2 s)
+//     |    |- Modo USB (PC)
+//     |    |- Desligar ......... desliga o aparelho (para ligar: segurar a chave 2 s)
 //     |    '- Voltar
 //     '- Voltar ................ fecha o menu
 //
-//  Controles (o App traduz os botoes nestes comandos):
-//    encoder         -> rotate()   move a selecao um item (ou ajusta o brilho em edicao)
-//    Vol / Pos       -> up()/down()  sobe/desce (no brilho em edicao: mais/menos)
-//    Prev            -> back()       volta uma pagina
-//    toque central   -> select()   escolhe o item
-//    toque duplo     -> close()    fecha de qualquer pagina
+//  Controles (o InputRouter traduz os botoes nestes comandos):
+//    girar a roda    -> rotate()     move a selecao um item (ou ajusta o brilho em edicao)
+//    clique da roda  -> select()     escolhe o item
+//    Anterior        -> back()       volta uma pagina
+//    Play/Pause      -> close()      fecha de qualquer pagina
+//    toque na linha  -> selectRow()  escolhe a linha tocada
+//    up()/down()     -> sobe/desce (sem botao fixo hoje; mantidos para outro layout)
 //
 //  So VISIBLE_ROWS linhas sao enviadas a PlayerView por vez: a lista rola
 //  em volta do item selecionado. Assim a memoria usada pela tela nao cresce
@@ -84,8 +86,13 @@ class Menu
         int selected() const { return selection; }
         bool isEditing() const { return editingBrightness; }
 
-        void open();               // abre na pagina principal e volta o encoder ao modo Normal
+        void open();               // abre na pagina principal
+        void openTracks();         // abre direto na lista de musicas (na musica atual)
         void close();
+        void selectRow(int row);   // toque: escolhe a linha visivel 'row' (0..VISIBLE_ROWS-1)
+
+        // Adiciona a musica atual nas Favoritas e devolve o aviso para a tela.
+        std::string addFavorite();
         void rotate(int delta);
         void up();
         void down();
@@ -120,6 +127,7 @@ class Menu
         void adjust(int delta);                     // brilho em edicao
 
         int itemCount() const;
+        int firstVisible() const;   // primeiro item da janela mostrada
         std::string itemText(int item) const;
         std::string title() const;
         void render();

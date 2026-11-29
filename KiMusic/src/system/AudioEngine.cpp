@@ -106,14 +106,23 @@ class CountingI2S : public AudioOutput
 
 // Memoria do decodificador e do buffer alocada uma vez (sem fragmentar a RAM).
 static uint8_t mp3Memory[AudioGeneratorMP3::preAllocSize()];
-static uint8_t bufferMemory[16 * 1024];
+#ifdef BOARD_HAS_PSRAM
+static uint8_t *bufferMemory = nullptr;   // ps_malloc em begin()
+#else
+static uint8_t bufferMemory[16 * 1024];   // = BUFFER_BYTES
+#endif
 
 AudioEngine::AudioEngine(fs::FS &f, uint8_t bck, uint8_t lrck, uint8_t dout, uint8_t muteP)
     : fs(f), pinBck(bck), pinLrck(lrck), pinDout(dout), pinMute(muteP) {}
 
 void AudioEngine::begin()
 {
-    static_assert(sizeof(bufferMemory) == BUFFER_BYTES, "tamanho do buffer");
+#ifdef BOARD_HAS_PSRAM
+    if (!bufferMemory) {
+        bufferMemory = (uint8_t *)ps_malloc(BUFFER_BYTES);
+        if (!bufferMemory) Serial.println("Audio: PSRAM sem espaco para o buffer");
+    }
+#endif
 
     pinMode(pinMute, OUTPUT);
     mute(true);
@@ -172,6 +181,7 @@ bool AudioEngine::start(const std::string &path, const Mp3Info &info, uint32_t s
         // Salta direto para o byte correspondente ao segundo pedido.
         ok = file->seek((int32_t)info.offsetForSecond(startSeconds), SEEK_SET);
     }
+    ok = ok && bufferMemory;   // sem buffer (PSRAM cheia) nao toca
     if (ok) {
         buffered = new AudioFileSourceBuffer(file, bufferMemory, BUFFER_BYTES);
         output->samples = 0;

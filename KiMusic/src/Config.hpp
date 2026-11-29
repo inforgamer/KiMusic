@@ -1,9 +1,10 @@
 // =============================================================================
-//  Config.hpp  -  Pinagem e constantes do KiMusic
+//  Config.hpp  -  Pinagem e constantes do KiMusic (layout Walkman)
 // -----------------------------------------------------------------------------
 //  Pinagem completa e ligacoes: Documentação/Pinagem.md
 //  Os pinos do display (TFT_*) ficam no platformio.ini (build_flags), porque
 //  a biblioteca TFT_eSPI le de la.
+//  Itens [DECISAO] ainda nao foram decididos: trocar e so mudar a linha aqui.
 // =============================================================================
 #ifndef CONFIG_HPP
 #define CONFIG_HPP
@@ -12,16 +13,28 @@
 
 namespace Config
 {
-    // ---- Encoder rotativo (KY-040) ----
-    constexpr uint8_t PIN_ENCODER_A = 6;    // CLK
-    constexpr uint8_t PIN_ENCODER_B = 7;    // DT
-    constexpr uint8_t PIN_CENTER    = 5;    // SW: Play/Pause (toque) e Menu (toque duplo)
+    // ---- Controles (funcao -> pino). Todos ligados ao GND, com pull-up interno. ----
+    // [DECISAO] ordem fisica na borda de cima. Opcao 1 (deitado, esq.->dir.):
+    // FN, Anterior, Play, Proxima, Energia, Roda. Opcao 2 (HiBy M500): FN, Proxima,
+    // Play, Anterior, Energia, Roda. Os pinos nao mudam: so a posicao na carcaca.
+    constexpr uint8_t PIN_WHEEL_A     = 6;    // roda (encoder) A / CLK
+    constexpr uint8_t PIN_WHEEL_B     = 7;    // roda (encoder) B / DT
+    constexpr uint8_t PIN_WHEEL_CLICK = 16;   // clique da roda
+    constexpr uint8_t PIN_POWER       = 5;    // chave de energia com mola (tem que ser o 5: acorda do deep sleep)
+    constexpr uint8_t PIN_PREVIOUS    = 18;
+    constexpr uint8_t PIN_PLAY        = 17;
+    constexpr uint8_t PIN_NEXT        = 8;
+    constexpr uint8_t PIN_FN          = 4;    // FN momentanea
+    constexpr uint8_t PIN_UI_TOGGLE   = 0;    // botao BOOT da DevKitC: troca a fita A <-> B (depuracao)
+    constexpr uint8_t PIN_FN_LED      = 38;   // [DECISAO] 38 na DevKitC v1.0 (LED RGB no 48), 48 na v1.1 (RGB no 38)
 
-    // ---- Botoes (cruz direcional) ----
-    constexpr uint8_t PIN_VOLUME    = 16;   // cima     (vermelho)
-    constexpr uint8_t PIN_POSITION  = 17;   // baixo    (azul)
-    constexpr uint8_t PIN_PREVIOUS  = 18;   // esquerda (verde)
-    constexpr uint8_t PIN_NEXT      = 8;    // direita  (amarelo)
+    // ---- I2C: toque capacitivo (FT6206/FT6336, 0x38) + medidor de bateria (MAX17048, 0x36) ----
+    constexpr uint8_t PIN_I2C_SDA     = 47;
+    constexpr uint8_t PIN_I2C_SCL     = 2;
+    constexpr uint32_t I2C_HZ         = 400000;
+
+    // ---- Energia ----
+    constexpr uint8_t PIN_MODULES_POWER = 1;  // gate do MOSFET canal P do 3V3 de tela/SD/DAC/amp/toque (LOW = ligado)
 
     // ---- Outros ----
     constexpr uint8_t PIN_SD_CS     = 15;   // SD divide o SPI com o display
@@ -29,32 +42,42 @@ namespace Config
                                                   // (se der erro de leitura com fios longos, baixe para 10 MHz)
     constexpr uint8_t PIN_BACKLIGHT = 21;   // LED do display (PWM = brilho)
 
-    // ---- Bateria e USB-C ----
-    constexpr uint8_t PIN_BATTERY   = 1;    // ADC: bateria por divisor 100k/100k (metade da tensao)
-    constexpr uint8_t PIN_MODULES_POWER = 4;   // gate do MOSFET canal P do 3V3 de tela/SD/DAC (LOW = ligado)
-    constexpr uint8_t PIN_USB_VBUS  = 2;    // 5 V do USB-C por divisor 100k/100k: HIGH = cabo ligado
-                                            // (dados USB: D- = GPIO 19, D+ = GPIO 20, fixos no S3)
-
     // ---- DAC PCM5102A (I2S) ----
     constexpr uint8_t PIN_I2S_BCK   = 40;   // BCK
     constexpr uint8_t PIN_I2S_LRCK  = 41;   // LCK / LRCK
     constexpr uint8_t PIN_I2S_DOUT  = 42;   // DIN
     constexpr uint8_t PIN_DAC_MUTE  = 39;   // XSMT: HIGH = som, LOW = mudo
 
-    // ---- Botao central: tempos de pressao ----
-    constexpr uint32_t DOUBLE_TAP_MS    = 400;    // toque duplo (abre/fecha o menu); o toque simples espera isso
-    constexpr uint32_t POWER_ON_HOLD_MS = 2000;   // segurar 2 s desligado: liga
-                                                  // (desligar: Menu > Configuracoes > Desligar)
+    // ---- Tempos dos botoes ----
+    constexpr uint32_t WHEEL_HOLD_MS    = 1000;   // segurar o clique da roda
+    constexpr uint32_t SEEK_HOLD_MS     = 500;    // segurar Anterior/Proxima comeca a avancar
+    constexpr uint32_t SEEK_REPEAT_MS   = 300;    // e avanca de novo a cada
+    constexpr uint32_t POWER_HOLD_MS    = 2000;   // segurar a chave: liga (desligado) / desliga (ligado)
+
+    // ---- Decisoes de comportamento ----
+    constexpr bool WHEEL_HOLD_OPENS_LIBRARY  = true;   // [DECISAO] segurar a roda abre a lista de musicas
+    constexpr bool FN_HOLD_LOCKS             = true;   // [DECISAO] FN 3 s trava os controles (HOLD)
+    constexpr bool SCREEN_OFF_KEEPS_CONTROLS = true;   // [DECISAO] tela apagada: roda e Play continuam valendo
+
+    // ---- Bateria ----
+    constexpr uint32_t BATTERY_PERIOD_MS = 30000;   // le o MAX17048 a cada 30 s
+    constexpr int BATTERY_SHUTDOWN_PERCENT = 5;     // abaixo disso: avisa e desliga salvando
 
     // ---- Diversos ----
     constexpr uint32_t SERIAL_BAUD  = 115200;
     constexpr uint8_t BACKLIGHT_LEDC_CHANNEL = 7;  // canal PWM (LEDC) da luz de fundo
 
     // ---- Cartao SD ----
-    constexpr const char *MUSIC_FOLDER    = "/music";      // MP3 tocados (nao recursivo)
+    constexpr const char *MUSIC_FOLDER    = "/music";      // MP3 tocados (com subpastas)
     constexpr const char *COVER_FOLDER    = "/cover";      // capas: /cover/<nome da musica>.jpg|.jpeg|.png
     constexpr const char *PLAYLIST_FOLDER = "/playlists";  // playlists: /playlists/<nome>.m3u
     constexpr const char *FAVORITES_NAME  = "Favoritas";   // playlist do "Favoritar musica"
 }
+
+// Tela de musica (fita cassete): 1 = A (fita na tela toda), 2 = B (fita em cima + faixa de
+// informacoes embaixo). Mude aqui ou com -D KIMUSIC_UI_VARIANT=2 no platformio.ini.
+#ifndef KIMUSIC_UI_VARIANT
+#define KIMUSIC_UI_VARIANT 1
+#endif
 
 #endif

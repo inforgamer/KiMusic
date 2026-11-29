@@ -1,18 +1,18 @@
 // =============================================================================
-//  system/Power.hpp  -  Ligar e desligar pelo botao central
+//  system/Power.hpp  -  Ligar e desligar pela chave de energia
 // -----------------------------------------------------------------------------
 //  "Desligado" = deep sleep do ESP32-S3 (consumo de microamperes no chip).
-//  Quem acorda o chip e o proprio botao central (GPIO 5, pino RTC).
+//  Quem acorda o chip e a chave de energia (GPIO 5, pino RTC).
 //
-//    Ligado    -> Menu > Configuracoes > Desligar -> Device::powerOff() -> Power::sleep()
-//    Desligado -> apertar     -> o chip acorda e roda o setup()
-//                 -> Power::handleWakeup(): se o botao nao ficar 2 s apertado,
+//    Ligado    -> segurar a chave 2 s (ou Menu > Configuracoes > Desligar) -> Device::powerOff()
+//    Desligado -> empurrar a chave -> o chip acorda e roda o setup()
+//                 -> Power::handleWakeup(): se a chave nao ficar 2 s segurada,
 //                    volta a dormir sem ligar a tela (toque acidental)
 //
 //  Ligar a alimentacao (bateria/USB) ou apertar RESET liga direto, sem os 2 s.
 //
 //  Display, SD e DAC ficam atras de uma chave de carga (MOSFET canal P no
-//  GPIO 4, ver Documentação/Pinagem.md): ligada no setup(), cortada antes de
+//  GPIO 1, ver Documentação/Pinagem.md): ligada no setup(), cortada antes de
 //  dormir. Sem o MOSFET montado o pino so fica solto (nada muda).
 // =============================================================================
 #ifndef SYSTEM_POWER_HPP

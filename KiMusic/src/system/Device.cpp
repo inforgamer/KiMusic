@@ -4,6 +4,8 @@
 #include "system/Device.hpp"
 #include "system/Power.hpp"
 #include "system/UsbDisk.hpp"
+#include "system/FuelGauge.hpp"
+#include "Config.hpp"
 
 // Chaves na NVS (maximo 15 caracteres).
 static constexpr const char *PREFS_NAMESPACE = "kimusic";
@@ -11,15 +13,16 @@ static constexpr const char *KEY_BRIGHTNESS  = "brightness";
 static constexpr const char *KEY_VOLUME      = "volume";
 static constexpr const char *KEY_REPEAT      = "repeat";
 
-Device::Device(Screen &s, Player &p, AudioBackend &a, uint8_t buttonPin, uint8_t usbExit,
-               uint8_t battery, uint8_t vbus)
-    : screen(s), player(p), audio(a), powerButtonPin(buttonPin), usbExitPin(usbExit),
-      batteryPin(battery), vbusPin(vbus) {}
+Device::Device(Screen &s, Player &p, AudioBackend &a, uint8_t buttonPin, uint8_t usbExit)
+    : screen(s), player(p), audio(a), powerButtonPin(buttonPin), usbExitPin(usbExit) {}
 
 void Device::begin()
 {
     prefs.begin(PREFS_NAMESPACE, false);
-    pinMode(vbusPin, INPUT_PULLDOWN);   // sem o divisor ligado: "sem cabo"
+    gauge = FuelGauge::present();
+    if (!gauge) {
+        Serial.println("Medidor de bateria (MAX17048) nao encontrado: sem %");
+    }
 
     brightnessPercent = prefs.getUChar(KEY_BRIGHTNESS, BRIGHTNESS_DEFAULT);
     screen.setBrightness(brightnessPercent);
@@ -43,29 +46,28 @@ void Device::setBrightness(int percent)
         return;
     }
     brightnessPercent = percent;
-    screen.setBrightness(percent);   // gravado so ao sair do ajuste (Menu chama saveSettings)
+    screen.setBrightness(percent);   // gravado em saveSettings() (Menu / InputRouter), nao a cada passo
 }
 
 void Device::update(uint32_t nowMs)
 {
-    int charging = digitalRead(vbusPin) == HIGH;
-    if (charging == lastCharging && nowMs - lastBatteryMs < BATTERY_PERIOD_MS) {
+    if (!gauge || (batteryRead && nowMs - lastBatteryMs < Config::BATTERY_PERIOD_MS)) {
         return;
     }
-    lastCharging = charging;
+    batteryRead = true;
     lastBatteryMs = nowMs;
 
-    uint32_t mv = 0;
-    for (int i = 0; i < 8; i++) {
-        mv += analogReadMilliVolts(batteryPin);
+    int percent = FuelGauge::percent();
+    screen.setBattery(percent);
+    if (percent >= 0 && percent < Config::BATTERY_SHUTDOWN_PERCENT) {
+        Serial.printf("Bateria em %d%%: desligando\r\n", percent);
+        if (screenIsOff) {
+            screenOn();
+        }
+        screen.showMessage("Bateria fraca\nDesligando...");
+        delay(1500);
+        powerOff();   // salva os ajustes antes
     }
-    mv = mv * 2 / 8;   // divisor 100k/100k
-    // shortcut: LiPo linear de 3,3 V (0%) a 4,2 V (100%); a curva real e plana no meio,
-    // trocar por uma tabela se a porcentagem andar estranho.
-    int percent = ((int)mv - 3300) * 100 / (4200 - 3300);
-    if (percent < 0) percent = 0;
-    if (percent > 100) percent = 100;
-    screen.setBattery(percent, charging);
 }
 
 void Device::usbMode()
@@ -76,8 +78,8 @@ void Device::usbMode()
     if (screenIsOff) {
         screen.wakeUp(brightnessPercent);
     }
-    screen.showMessage("Modo USB\nEjete no PC para sair\n(ou aperte Prev)");
-    UsbDisk::run(vbusPin, usbExitPin);
+    screen.showMessage("Modo USB\nEjete no PC para sair\n(ou aperte Anterior)");
+    UsbDisk::run(usbExitPin);
     screen.showMessage("Lendo o cartao...");
     cardChanged = true;   // o loop remonta o SD e recarrega as musicas (ver main.cpp)
 }

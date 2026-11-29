@@ -19,7 +19,7 @@ void modulesOn(uint8_t switchPin)
     gpio_hold_dis((gpio_num_t)switchPin);   // estava preso em HIGH durante o deep sleep
     pinMode(switchPin, OUTPUT);
     digitalWrite(switchPin, LOW);
-    delay(20);   // display e SD estabilizam antes do primeiro comando
+    delay(50);   // display, SD e toque estabilizam antes do primeiro comando
 }
 
 static void modulesOff()
@@ -65,7 +65,7 @@ void sleep(uint8_t buttonPin)
         delay(5);
     }
 
-    Serial.println("Desligado. Segure o botao central 2 s para ligar.");
+    Serial.println("Desligado. Segure Energia 2 s para ligar.");
     Serial.flush();
 
     modulesOff();
