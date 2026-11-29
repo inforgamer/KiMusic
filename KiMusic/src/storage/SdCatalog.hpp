@@ -42,7 +42,7 @@ class SdCatalog : public Catalog
         std::string playlistName(size_t index) const override;
         long favoritesIndex() const override;
         const TrackSource *openPlaylist(size_t index) override;
-        bool addToFavorites(const TrackSource &source, size_t index) override;
+        FavoriteResult addToFavorites(const TrackSource &source, size_t index) override;
 
     private:
         fs::FS &fs;

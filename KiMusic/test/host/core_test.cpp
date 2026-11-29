@@ -135,12 +135,14 @@ class FakeCatalog : public Catalog
         {
             return lists[i].count() ? &lists[i] : nullptr;
         }
-        bool addToFavorites(const TrackSource &src, size_t index) override
+        bool failWrite = false;   // simula cartao que nao grava
+        FavoriteResult addToFavorites(const TrackSource &src, size_t index) override
         {
             std::string p = src.path(index);
-            if (std::find(favorites.begin(), favorites.end(), p) != favorites.end()) return false;
+            if (std::find(favorites.begin(), favorites.end(), p) != favorites.end()) return FavoriteResult::AlreadyThere;
+            if (failWrite) return FavoriteResult::Failed;
             favorites.push_back(p);
-            return true;
+            return FavoriteResult::Added;
         }
 };
 
@@ -628,12 +630,12 @@ static void testMenuTracks()
     CHECK_EQ(view.menuTitle, std::string("Músicas"));
     m.rotate(+1);                              // volta para o indice 0
     CHECK_EQ(m.selected(), 0);
-    m.up();                                    // Vol sobe: vai para Voltar
+    m.rotate(-1);                                    // roda para tras: vai para Voltar
     CHECK_EQ(m.selected(), 20);
     m.select();                                // Voltar -> pagina principal
     CHECK_EQ(m.page() == Menu::Page::Main, true);
     m.select();
-    m.down();                                  // Pos desce
+    m.rotate(+1);                                  // roda para frente
     CHECK_EQ(m.selected(), 3);
 
     m.back();                                  // Prev: volta para a pagina principal
@@ -654,7 +656,7 @@ static void testMenuTracks()
 
 static void testMenuPlaylists()
 {
-    std::printf("Menu: playlists em lista, Vol/Pos e Favoritar\n");
+    std::printf("Menu: playlists em lista, roda e Favoritar\n");
     FakeCatalog cat;
     cat.names = {"Favoritas", "Treino", "Vazia"};
     cat.lists = {FakeSource({100}, "Fav ", true), FakeSource({100, 100, 100}, "Treino ", true),
@@ -665,24 +667,24 @@ static void testMenuPlaylists()
     p.begin(cat.all, 0);
 
     m.open();
-    m.down(); m.select();                      // Pos desce ate Playlists e escolhe
+    m.rotate(+1); m.select();                      // roda para frente ate Playlists e escolhe
     CHECK_EQ(m.page() == Menu::Page::Playlists, true);
     std::vector<std::string> expected = {"Favoritas", "Todas as músicas", "Treino", "Vazia", "Voltar"};
     CHECK_EQ(view.menuRows, expected);         // Favoritas primeiro, Voltar no fim
 
-    m.down(); m.down(); m.down();              // Vazia
+    m.rotate(+1); m.rotate(+1); m.rotate(+1);              // Vazia
     m.select();
     CHECK_EQ(view.menuTitle, std::string("Playlist vazia"));
     CHECK_EQ(m.isOpen(), true);
 
-    m.up();                                    // Vol sobe: Treino
+    m.rotate(-1);                                    // roda para tras: Treino
     m.select();
     CHECK_EQ(m.isOpen(), false);
     CHECK_EQ(p.trackCount(), (size_t)3);
     CHECK_EQ(view.trackTitle, std::string("Treino 1"));
     CHECK_EQ(p.isPlaying(), true);
 
-    m.open(); m.down(); m.select();
+    m.open(); m.rotate(+1); m.select();
     m.select();                                // Favoritas
     CHECK_EQ(view.trackTitle, std::string("Fav 1"));
 
@@ -695,13 +697,20 @@ static void testMenuPlaylists()
     CHECK_EQ(cat.favorites[0], std::string("/music/Fav 1.mp3"));
     m.select();
     CHECK_EQ(view.menuTitle, std::string("Já está nas Favoritas"));
-    m.down();
+    cat.favorites.clear();                     // nao esta mais la, mas o cartao nao grava
+    cat.failWrite = true;
+    m.select();
+    CHECK_EQ(view.menuTitle, std::string("Erro ao gravar no SD"));
+    cat.failWrite = false;
+    m.select();
+    CHECK_EQ(view.menuTitle, std::string("Adicionada às Favoritas"));
+    m.rotate(+1);
     CHECK_EQ(view.menuTitle, std::string("Menu"));   // aviso some na proxima acao
 
     // Item Voltar da pagina Playlists volta para o item Playlists.
     m.rotate(-(Menu::ITEM_SETTINGS - Menu::ITEM_PLAYLISTS));
     m.select();
-    m.up();                                    // da a volta: ultimo item (Voltar)
+    m.rotate(-1);                                    // da a volta: ultimo item (Voltar)
     m.select();
     CHECK_EQ(m.page() == Menu::Page::Main, true);
     CHECK_EQ(m.selected(), (int)Menu::ITEM_PLAYLISTS);
@@ -709,7 +718,7 @@ static void testMenuPlaylists()
     // Sem Favoritas.m3u a linha continua la, mas avisa que esta vazia.
     FakeCatalog empty;
     Menu m2(p, view, &empty, nullptr);
-    m2.open(); m2.down(); m2.select();
+    m2.open(); m2.rotate(+1); m2.select();
     std::vector<std::string> few = {"Favoritas", "Todas as músicas", "Voltar"};
     CHECK_EQ(view.menuRows, few);
     m2.select();

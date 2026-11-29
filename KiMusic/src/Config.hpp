@@ -54,11 +54,6 @@ namespace Config
     constexpr uint32_t SEEK_REPEAT_MS   = 300;    // e avanca de novo a cada
     constexpr uint32_t POWER_HOLD_MS    = 2000;   // segurar a chave: liga (desligado) / desliga (ligado)
 
-    // ---- Decisoes de comportamento ----
-    constexpr bool WHEEL_HOLD_OPENS_LIBRARY  = true;   // [DECISAO] segurar a roda abre a lista de musicas
-    constexpr bool FN_HOLD_LOCKS             = true;   // [DECISAO] FN 3 s trava os controles (HOLD)
-    constexpr bool SCREEN_OFF_KEEPS_CONTROLS = true;   // [DECISAO] tela apagada: roda e Play continuam valendo
-
     // ---- Bateria ----
     constexpr uint32_t BATTERY_PERIOD_MS = 30000;   // le o MAX17048 a cada 30 s
     constexpr int BATTERY_SHUTDOWN_PERCENT = 5;     // abaixo disso: avisa e desliga salvando

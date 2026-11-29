@@ -139,11 +139,11 @@ String SdCatalog::resolve(const String &normalized) const
 //  Favoritas
 // -----------------------------------------------------------------------------
 
-bool SdCatalog::addToFavorites(const TrackSource &source, size_t index)
+Catalog::FavoriteResult SdCatalog::addToFavorites(const TrackSource &source, size_t index)
 {
     std::string trackPath = source.path(index);
     if (trackPath.empty()) {
-        return false;
+        return FavoriteResult::Failed;
     }
     String target = String(trackPath.c_str());
     String favPath = playlistFolder + "/" + favoritesName + ".m3u";
@@ -152,7 +152,7 @@ bool SdCatalog::addToFavorites(const TrackSource &source, size_t index)
     std::vector<String> current;
     if (fs.exists(favPath) && readPlaylist(favPath, current) &&
         std::find(current.begin(), current.end(), target) != current.end()) {
-        return false;
+        return FavoriteResult::AlreadyThere;
     }
 
     if (!fs.exists(playlistFolder)) {
@@ -173,7 +173,7 @@ bool SdCatalog::addToFavorites(const TrackSource &source, size_t index)
 
     File file = fs.open(favPath, FILE_APPEND);
     if (!file) {
-        return false;
+        return FavoriteResult::Failed;   // cartao com mau contato, cheio ou protegido
     }
     if (isNew) {
         file.println("#EXTM3U");
@@ -181,12 +181,15 @@ bool SdCatalog::addToFavorites(const TrackSource &source, size_t index)
     if (needsNewline) {
         file.println();
     }
-    file.println(target);
+    bool written = file.println(target) > 0;
     file.close();
+    if (!written) {
+        return FavoriteResult::Failed;
+    }
 
     if (isNew) {
         scanPlaylists();   // a playlist Favoritas passa a aparecer no menu
     }
     Serial.printf("Favoritas: + %s\r\n", target.c_str());
-    return true;
+    return FavoriteResult::Added;
 }

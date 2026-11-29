@@ -32,8 +32,8 @@ class Catalog
         virtual const TrackSource *openPlaylist(size_t index) = 0;
 
         // Acrescenta a musica na playlist "Favoritas" (cria se nao existir).
-        // Retorna false se ela ja estiver la ou nao der para gravar.
-        virtual bool addToFavorites(const TrackSource &source, size_t index) = 0;
+        enum class FavoriteResult { Added, AlreadyThere, Failed };
+        virtual FavoriteResult addToFavorites(const TrackSource &source, size_t index) = 0;
 };
 
 #endif

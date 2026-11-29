@@ -23,7 +23,6 @@
 //    Anterior        -> back()       volta uma pagina
 //    Play/Pause      -> close()      fecha de qualquer pagina
 //    toque na linha  -> selectRow()  escolhe a linha tocada
-//    up()/down()     -> sobe/desce (sem botao fixo hoje; mantidos para outro layout)
 //
 //  So VISIBLE_ROWS linhas sao enviadas a PlayerView por vez: a lista rola
 //  em volta do item selecionado. Assim a memoria usada pela tela nao cresce
@@ -94,8 +93,6 @@ class Menu
         // Adiciona a musica atual nas Favoritas e devolve o aviso para a tela.
         std::string addFavorite();
         void rotate(int delta);
-        void up();
-        void down();
         void select();
         void back();
 

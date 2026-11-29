@@ -126,10 +126,9 @@ KiMusic/
 │  ├─ storage/      TrackList, SdCatalog (músicas e playlists do SD), DemoSource
 │  ├─ system/       AudioEngine (MP3 → PCM5102A), Device (brilho/ajustes/bateria), Power,
 │  │                Touch (FT6206), FuelGauge (MAX17048)
-│  ├─ view/         Screen (LVGL), Cassette (tela Walkman) e ScreenView
-│  └─ UI/           tela antiga (iPod, SquareLine) — fora do build, só referência
+│  └─ view/         Screen (LVGL), Cassette (tela Walkman) e ScreenView
 ├─ lib/
-│  ├─ media/        Mp3Info (tags/duração) e CoverDecoder (capa JPEG)
+│  ├─ media/        Mp3Info (tags/duração), CoverDecoder (capa JPEG) e TitleText (título limpo)
 └─ test/host/       testes no PC
 ```
 

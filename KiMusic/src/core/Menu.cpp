@@ -29,8 +29,11 @@ std::string Menu::addFavorite()
     if (!catalog || player.tracks().path(player.trackIndex()).empty()) {
         return "Sem cartão SD";                  // musica demo nao tem arquivo
     }
-    return catalog->addToFavorites(player.tracks(), player.trackIndex())
-               ? "Adicionada às Favoritas" : "Já está nas Favoritas";
+    switch (catalog->addToFavorites(player.tracks(), player.trackIndex())) {
+        case Catalog::FavoriteResult::Added:        return "Adicionada às Favoritas";
+        case Catalog::FavoriteResult::AlreadyThere: return "Já está nas Favoritas";
+        default:                                    return "Erro ao gravar no SD";
+    }
 }
 
 void Menu::selectRow(int row)
@@ -93,26 +96,6 @@ void Menu::rotate(int delta)
     int count = itemCount();
     selection = ((selection + delta) % count + count) % count;   // da a volta nas pontas
     render();
-}
-
-void Menu::up()
-{
-    if (editingBrightness && device) {
-        notice.clear();
-        adjust(+1);   // Vol aumenta o brilho
-    } else {
-        rotate(-1);
-    }
-}
-
-void Menu::down()
-{
-    if (editingBrightness && device) {
-        notice.clear();
-        adjust(-1);
-    } else {
-        rotate(+1);
-    }
 }
 
 void Menu::back()
@@ -375,7 +358,7 @@ std::string Menu::title() const
         case Page::Playlists:
             return "Playlists";
         case Page::Settings:
-            return editingBrightness ? "Vol/Pos ajustam" : "Configurações";
+            return editingBrightness ? "Gire a roda" : "Configurações";
         default:
             return "Menu";
     }

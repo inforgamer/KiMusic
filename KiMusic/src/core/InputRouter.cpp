@@ -2,7 +2,6 @@
 //  core/InputRouter.cpp  -  Implementacao (ver InputRouter.hpp)
 // =============================================================================
 #include "core/InputRouter.hpp"
-#include "Config.hpp"
 
 static const char *const LOCK_TEXT = "Travado";
 
@@ -50,7 +49,7 @@ void InputRouter::handle(const InputEvent &e)
     } else if (fnDown) {
         handleCombo(e);
     } else if (device.isScreenOff()) {
-        if (e.control == Control::Play && e.kind == InputKind::Click && Config::SCREEN_OFF_KEEPS_CONTROLS) {
+        if (e.control == Control::Play && e.kind == InputKind::Click) {   // Play funciona com a tela apagada
             player.togglePlay();
         } else if (e.kind == InputKind::Click || e.kind == InputKind::Hold) {
             device.screenOn();   // o primeiro toque so acende a tela
@@ -148,7 +147,7 @@ void InputRouter::handlePlayer(const InputEvent &e)
         case Control::Wheel:
             if (e.kind == InputKind::Click) {
                 menu.open();
-            } else if (e.kind == InputKind::Hold && Config::WHEEL_HOLD_OPENS_LIBRARY) {
+            } else if (e.kind == InputKind::Hold) {
                 menu.openTracks();
             }
             break;
@@ -184,12 +183,8 @@ void InputRouter::rotate(int steps, uint32_t now)
             brightnessChanged = true;
         }
     } else if (device.isScreenOff()) {
-        if (Config::SCREEN_OFF_KEEPS_CONTROLS) {
-            player.changeVolume(steps);
-            markDirty(now);
-        } else {
-            device.screenOn();
-        }
+        player.changeVolume(steps);   // volume funciona com a tela apagada (como no Walkman)
+        markDirty(now);
     } else if (menu.isOpen()) {
         menu.rotate(steps);
     } else {
@@ -211,7 +206,7 @@ void InputRouter::update(uint32_t now)
     if (touchOn && ((int32_t)(now - touchUntil) >= 0 || device.isScreenOff())) {
         touchOn = false;
     }
-    if (Config::FN_HOLD_LOCKS && fnDown && !fnUsed && !fnLockDone && now - fnSince >= FN_LOCK_MS) {
+    if (fnDown && !fnUsed && !fnLockDone && now - fnSince >= FN_LOCK_MS) {
         fnLockDone = true;
         locked = !locked;
         touchOn = false;

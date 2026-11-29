@@ -9,7 +9,6 @@
 //    - brilho da luz de fundo (PWM no pino LED)
 //
 //  Textos chegam em UTF-8; as fontes em src/fonts tem os acentos (Latin-1).
-//  A tela do SquareLine (src/UI, layout iPod) fica fora da compilacao nesta branch.
 // =============================================================================
 #ifndef VIEW_SCREEN_HPP
 #define VIEW_SCREEN_HPP
