@@ -7,6 +7,7 @@
 #include "UnsyncReader.hpp"
 
 #include <algorithm>
+#include <strings.h>
 
 namespace {
 
@@ -39,30 +40,11 @@ size_t TrackList::scanFolder(const char *folder)
         return 0;   // exists() nao gera log de erro; open() de pasta inexistente gera
     }
 
-    File dir = fs.open(folder);
-    if (!dir || !dir.isDirectory()) {
-        return 0;
-    }
-
     String base = folder;
-    if (!base.endsWith("/")) {
-        base += "/";
+    if (base.endsWith("/")) {
+        base.remove(base.length() - 1);
     }
-
-    size_t found = 0;   // todos os MP3, mesmo os que passam do limite
-    // So o nome: openNextFile() abriria cada arquivo (nova busca na pasta a cada um).
-    bool isDir = false;
-    for (String entry = dir.getNextFileName(&isDir); entry.length() > 0;
-         entry = dir.getNextFileName(&isDir)) {
-        String fileName = entry.substring(entry.lastIndexOf('/') + 1);
-        if (!isDir && isMp3(fileName)) {
-            found++;
-            if (paths.size() < MAX_TRACKS) {
-                paths.push_back(base + fileName);
-            }
-        }
-    }
-    dir.close();
+    size_t found = scanDir(base, 0);   // todos os MP3, mesmo os que passam do limite
 
     if (found > MAX_TRACKS) {
         // shortcut: ficam as primeiras na ordem do cartao (nao alfabetica); subir MAX_TRACKS se precisar.
@@ -70,10 +52,45 @@ size_t TrackList::scanFolder(const char *folder)
                       (unsigned)found, folder, (unsigned)MAX_TRACKS);
     }
 
+    // Pastas antes do nome: as faixas de um album ficam juntas. "abc" vem antes de "Zeca".
     std::sort(paths.begin(), paths.end(), [](const String &a, const String &b) {
-        return a.compareTo(b) < 0;
+        return strcasecmp(a.c_str(), b.c_str()) < 0;
     });
     return paths.size();
+}
+
+size_t TrackList::scanDir(const String &dirPath, int depth)
+{
+    File dir = fs.open(dirPath);
+    if (!dir || !dir.isDirectory()) {
+        return 0;
+    }
+
+    size_t found = 0;
+    std::vector<String> subdirs;   // visitadas depois de fechar esta pasta (um arquivo aberto por vez)
+    // So o nome: openNextFile() abriria cada arquivo (nova busca na pasta a cada um).
+    bool isDir = false;
+    for (String entry = dir.getNextFileName(&isDir); entry.length() > 0;
+         entry = dir.getNextFileName(&isDir)) {
+        String fileName = entry.substring(entry.lastIndexOf('/') + 1);
+        if (fileName.startsWith(".")) {
+            continue;   // "._arquivo" do macOS, pastas ocultas
+        }
+        if (isDir) {
+            if (depth < MAX_DEPTH) subdirs.push_back(dirPath + "/" + fileName);
+        } else if (isMp3(fileName)) {
+            found++;
+            if (paths.size() < MAX_TRACKS) {
+                paths.push_back(dirPath + "/" + fileName);
+            }
+        }
+    }
+    dir.close();
+
+    for (const String &sub : subdirs) {
+        found += scanDir(sub, depth + 1);
+    }
+    return found;
 }
 
 void TrackList::setPaths(std::vector<String> &&newPaths)

@@ -43,8 +43,7 @@ void Device::setBrightness(int percent)
         return;
     }
     brightnessPercent = percent;
-    screen.setBrightness(percent);
-    prefs.putUChar(KEY_BRIGHTNESS, (uint8_t)percent);
+    screen.setBrightness(percent);   // gravado so ao sair do ajuste (Menu chama saveSettings)
 }
 
 void Device::update(uint32_t nowMs)

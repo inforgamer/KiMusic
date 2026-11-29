@@ -80,12 +80,12 @@ Menu
 * Brilho, volume e Repetir ficam salvos e voltam iguais ao ligar.
 * **Capas:** JPEG (comum ou progressivo) e PNG, embutidas no MP3 ou em `/cover/<nome da música>.jpg|.jpeg|.png`. JPEG progressivo aparece mais quadriculado; PNG entrelaçado, de 16 bits ou com mais de 1500 px de largura não aparece.
 * **Baixar capas que faltam:** na pasta `KiMusic`, rode `python tools/fetch_covers.py` (ou passe a pasta do cartão: `python tools/fetch_covers.py E:\`). Para cada MP3 sem capa, ele busca artista + título no iTunes e salva `cover/<nome>.jpg` em 140×140, o tamanho da tela. O primeiro resultado da busca pode ser a capa errada: apague o `.jpg` e ajuste a tag ou o nome para tentar de novo.
-* **Limite:** até 200 músicas por lista e 50 playlists.
+* **Limite:** até 500 músicas por lista e 50 playlists.
 
 ### Cartão SD
 
 ```
-/music/*.mp3                    músicas (ordem alfabética, até 200)
+/music/**/*.mp3                 músicas, também em subpastas (ordem alfabética, até 500)
 /cover/<nome da música>.jpg     capa (.jpg, .jpeg ou .png), se o MP3 não tiver uma embutida
 /playlists/<nome>.m3u           playlists (uma música por linha)
 /playlists/Favoritas.m3u        criada pelo "Favoritar música"
@@ -135,6 +135,21 @@ Precisa do `g++` (MinGW-w64). Na pasta `KiMusic`:
 ```powershell
 powershell -File test/host/run_tests.ps1
 ```
+
+### ⚠️ Só dá para validar no hardware
+
+O Wokwi não simula estas partes. Elas compilam e a lógica foi revisada, mas só dá para confirmar de verdade com a placa montada:
+
+| O que | Por que o simulador não mostra | Como testar na placa |
+| :--- | :--- | :--- |
+| **Som (saída I2S de 32 bits com volume)** | O Wokwi não tem I2S no ESP32-S3; o firmware do Wokwi é compilado sem áudio (`KIMUSIC_NO_AUDIO`) | Tocar no volume 5, 25 e 100: sem chiado nem distorção, e o volume baixo sem "degraus" |
+| **Luz de fundo em PWM de 25 kHz** | O Wokwi ignora a luz de fundo | Fone ligado, música pausada, brilho em 50%: não pode apitar |
+| **Chave dos módulos (MOSFET no GPIO 4)** | Não há MOSFET no `diagram.json` | Desligar pelo menu e medir o consumo com multímetro; ao religar, o SD e a tela voltam |
+| **Desligar / apagar a tela** | O Wokwi ignora o sono do display e a luz de fundo | Menu → Configurações → Desligar tela / Desligar |
+| **Modo USB (pendrive)** | Não há USB no simulador | Cabo no PC: o cartão aparece como disco; ejetar volta para o player |
+| **Bateria e cabo USB-C** | O potenciômetro do Wokwi só imita a tensão | Conferir a % com um multímetro na bateria (3,3 V = 0%, 4,2 V = 100%) |
+| **Clique central do encoder** | No Wokwi o clique no botão do KY-040 nem sempre chega ao firmware (igual no commit anterior) | Toque = Play/Pause, toque duplo = menu |
+| **Subpastas com muitas músicas** | O cartão do Wokwi tem só 3 músicas | Pôr `/music/Artista/Álbum/*.mp3` e conferir a ordem e o tempo de inicialização |
 
 ---
 

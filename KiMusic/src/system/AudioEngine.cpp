@@ -6,25 +6,83 @@
 #include <AudioFileSourceFS.h>
 #include <AudioFileSourceBuffer.h>
 #include <AudioGeneratorMP3.h>
-#include <AudioOutputI2S.h>
+#include <AudioOutput.h>
 #include <driver/i2s.h>
 
 // -----------------------------------------------------------------------------
-//  Saida I2S que conta as amostras tocadas
+//  Saida I2S de 32 bits que conta as amostras tocadas
 // -----------------------------------------------------------------------------
-//  Tambem troca o stop() da biblioteca: o original marca o driver como
-//  desligado sem desinstalar, e o begin() da proxima musica tenta instalar
-//  de novo (e registra erro). Aqui o driver fica instalado e so e zerado.
-class CountingI2S : public AudioOutputI2S
+//  O MP3 sai em 16 bits. Aplicar o volume em 16 bits joga fora resolucao (no
+//  volume 25 o ganho e 1/16 e sobram ~12 bits). Aqui a amostra vira 32 bits
+//  multiplicada pelo ganho, e o PCM5102A recebe os 16 bits inteiros atenuados.
+//  O driver fica instalado entre musicas; stop() so zera o DMA.
+class CountingI2S : public AudioOutput
 {
     public:
-        CountingI2S() : AudioOutputI2S(0, EXTERNAL_I2S, 16 /* buffers DMA */) {}
+        CountingI2S(uint8_t bck, uint8_t lrck, uint8_t dout) : bck(bck), lrck(lrck), dout(dout)
+        {
+            hertz = 44100;
+            bps = 16;
+            channels = 2;
+        }
 
         volatile uint32_t samples = 0;
 
+        bool SetGain(float f) override
+        {
+            if (f < 0.0f) f = 0.0f;
+            if (f > 1.0f) f = 1.0f;
+            gainQ16 = (int32_t)(f * 65536.0f);   // 65536 = ganho 1.0
+            return true;
+        }
+
+        bool SetRate(int hz) override
+        {
+            hertz = hz;
+            if (installed) i2s_set_sample_rates(PORT, hz);
+            return true;
+        }
+
+        bool begin() override
+        {
+            if (!installed) {
+                i2s_config_t cfg = {};
+                cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
+                cfg.sample_rate = hertz;
+                cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT;
+                cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+                cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+                cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
+                cfg.dma_buf_count = 16;
+                cfg.dma_buf_len = 128;
+                cfg.use_apll = true;
+                cfg.tx_desc_auto_clear = true;   // silencio se o DMA esvaziar
+                i2s_pin_config_t pins = {};
+                pins.mck_io_num = I2S_PIN_NO_CHANGE;
+                pins.bck_io_num = bck;
+                pins.ws_io_num = lrck;
+                pins.data_out_num = dout;
+                pins.data_in_num = I2S_PIN_NO_CHANGE;
+                if (i2s_driver_install(PORT, &cfg, 0, nullptr) != ESP_OK) {
+                    return false;
+                }
+                i2s_set_pin(PORT, &pins);
+                installed = true;
+            }
+            i2s_zero_dma_buffer(PORT);
+            return SetRate(hertz);
+        }
+
         bool ConsumeSample(int16_t sample[2]) override
         {
-            if (!AudioOutputI2S::ConsumeSample(sample)) {
+            MakeSampleStereo16(sample);
+            int32_t frame[2] = {
+                sample[RIGHTCHANNEL] * gainQ16,   // RIGHT_LEFT: direito no 1o slot (como a biblioteca)
+                sample[LEFTCHANNEL] * gainQ16
+            };
+            size_t written = 0;
+            i2s_write(PORT, frame, sizeof(frame), &written, 0);
+            if (written == 0) {
                 return false;   // DMA cheio: a amostra sera reenviada depois
             }
             samples++;
@@ -33,11 +91,17 @@ class CountingI2S : public AudioOutputI2S
 
         bool stop() override
         {
-            i2s_zero_dma_buffer((i2s_port_t)portNo);
+            if (installed) i2s_zero_dma_buffer(PORT);
             return true;
         }
 
         uint32_t rate() const { return hertz; }
+
+    private:
+        static constexpr i2s_port_t PORT = I2S_NUM_0;
+        uint8_t bck, lrck, dout;
+        bool installed = false;
+        volatile int32_t gainQ16 = 0;
 };
 
 // Memoria do decodificador e do buffer alocada uma vez (sem fragmentar a RAM).
@@ -54,8 +118,7 @@ void AudioEngine::begin()
     pinMode(pinMute, OUTPUT);
     mute(true);
 
-    output = new CountingI2S();
-    output->SetPinout(pinBck, pinLrck, pinDout);
+    output = new CountingI2S(pinBck, pinLrck, pinDout);
     output->SetGain(0.0f);
     mp3 = new AudioGeneratorMP3(mp3Memory, sizeof(mp3Memory));
 
@@ -180,7 +243,7 @@ void AudioEngine::setVolume(int volume)
     if (volume > 100) volume = 100;
 
     // Curva quadratica: o ouvido percebe volume de forma logaritmica.
-    // Ganho maximo 1.0 (sem distorcer); o minimo audivel e 1/64.
+    // Ganho maximo 1.0 (sem distorcer); o minimo audivel e 1/64 (o I2S de 32 bits nao perde resolucao).
     float v = volume / 100.0f;
     float gain = v * v;
     if (volume > 0 && gain < 1.0f / 64) gain = 1.0f / 64;

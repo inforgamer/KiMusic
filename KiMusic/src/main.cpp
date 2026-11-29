@@ -77,6 +77,7 @@ void setup()
 {
     // Acordou pelo botao? So liga se ele ficar 2 s apertado.
     Power::handleWakeup(Config::PIN_CENTER, Config::POWER_ON_HOLD_MS);
+    Power::modulesOn(Config::PIN_MODULES_POWER);
 
     Serial.begin(Config::SERIAL_BAUD);
     delay(500);

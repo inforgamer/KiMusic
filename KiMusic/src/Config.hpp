@@ -31,6 +31,7 @@ namespace Config
 
     // ---- Bateria e USB-C ----
     constexpr uint8_t PIN_BATTERY   = 1;    // ADC: bateria por divisor 100k/100k (metade da tensao)
+    constexpr uint8_t PIN_MODULES_POWER = 4;   // gate do MOSFET canal P do 3V3 de tela/SD/DAC (LOW = ligado)
     constexpr uint8_t PIN_USB_VBUS  = 2;    // 5 V do USB-C por divisor 100k/100k: HIGH = cabo ligado
                                             // (dados USB: D- = GPIO 19, D+ = GPIO 20, fixos no S3)
 

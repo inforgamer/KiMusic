@@ -11,9 +11,9 @@
 //
 //  Ligar a alimentacao (bateria/USB) ou apertar RESET liga direto, sem os 2 s.
 //
-//  Atencao: o display, o SD e o DAC continuam alimentados pelo 3V3 durante o
-//  deep sleep. Para desligar tudo de verdade (bateria) e preciso uma chave
-//  de carga (MOSFET) controlada por um GPIO - ver Documentação/Pinagem.md.
+//  Display, SD e DAC ficam atras de uma chave de carga (MOSFET canal P no
+//  GPIO 4, ver Documentação/Pinagem.md): ligada no setup(), cortada antes de
+//  dormir. Sem o MOSFET montado o pino so fica solto (nada muda).
 // =============================================================================
 #ifndef SYSTEM_POWER_HPP
 #define SYSTEM_POWER_HPP
@@ -25,6 +25,10 @@ namespace Power
     // Chamar no inicio do setup(), antes de iniciar a tela.
     // Se o chip acordou pelo botao e ele foi solto antes de holdMs, volta a dormir.
     void handleWakeup(uint8_t buttonPin, uint32_t holdMs);
+
+    // Liga a chave dos modulos (LOW = MOSFET canal P conduz) e espera eles subirem.
+    // Chamar depois de handleWakeup() e antes de iniciar a tela e o SD.
+    void modulesOn(uint8_t switchPin);
 
     // Espera o botao ser solto e entra em deep sleep (acorda pelo botao). Nao retorna.
     [[noreturn]] void sleep(uint8_t buttonPin);

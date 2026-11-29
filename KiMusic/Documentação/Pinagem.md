@@ -9,12 +9,16 @@
 | **D/C** | 9 |
 | **MOSI** | 11 |
 | **SCK** | 12 |
-| **MISO** | 13 |
-| **LED** (luz de fundo) | 21 (PWM = brilho) |
+| **MISO** | **não ligar** (ver nota) |
+| **LED** (luz de fundo) | 21 (PWM 25 kHz = brilho) |
 | **VCC** | 3V3 |
 | **GND** | GND |
 
 > **Brilho:** o pino LED agora vai no GPIO 21, controlado por PWM (antes ia direto no 3V3 e não dava para ajustar). Os módulos ILI9341 comuns (placa vermelha) já têm um transistor no pino LED, então o GPIO só fornece o sinal. Se o seu módulo não tiver (o LED puxaria mais de 20 mA do pino), use um transistor NPN (ex.: BC547 + resistor de 1 kΩ na base) entre o GPIO 21 e o LED.
+
+---
+
+> **MISO da tela solto:** a TFT_eSPI só escreve na tela. Em muitos módulos ILI9341 o MISO não solta o barramento quando a tela está desselecionada e atrapalha as leituras do SD, que usa o mesmo GPIO 13.
 
 ---
 
@@ -42,6 +46,8 @@
 | **SW** (Clique central) | 5 |
 | **VCC** | 3V3 |
 | **GND** | GND |
+
+> **Filtro:** um capacitor de 10 a 100 nF do CLK ao GND e outro do DT ao GND reduz o repique dos contatos (o firmware já filtra pela tabela de estados, mas ajuda).
 
 ---
 
@@ -75,6 +81,10 @@
 > **Módulo roxo com jumpers:** em muitos módulos SCK, FMT, FLT e DEMP já são configurados pelos jumpers de solda da parte de trás (H1L, H2L, H3L, H4L). Nesse caso, feche-os para o lado "L" (baixo) e ligue só VIN, GND, BCK, LCK, DIN e XSMT.
 >
 > O Wokwi não tem o PCM5102A: na simulação o firmware funciona normalmente, mas sem som.
+>
+> **Fone:** o PCM5102A entrega nível de linha (2,1 Vrms), forte demais para fone. Ligar o P2 direto serve para testar; na versão final ponha um amplificador de fone (ex.: TPA6132A2 ou MAX97220) no ganho mínimo entre o L/R e o P2.
+>
+> **Ruído:** alimente o DAC (e o amplificador) por um LDO separado e silencioso, mantenha curtos os fios do I2S, junte os terras num ponto só e afaste o DAC dos fios da luz de fundo.
 
 ---
 
@@ -89,7 +99,7 @@ Não há botão de energia separado.
 | Segurar o **botão central (GPIO 5) por 2 s** com o aparelho desligado | Liga |
 | Ligar a alimentação ou apertar RESET | Liga direto |
 
-> **Consumo:** no deep sleep o ESP32-S3 gasta poucos microampères, mas o display, o SD e o DAC continuam ligados no 3V3. Para a bateria durar com o aparelho "desligado", ligue o 3V3 desses módulos através de uma chave de carga (MOSFET canal P, ex.: AO3401) comandada por um GPIO livre — o firmware pode ser adaptado para cortar essa chave antes de dormir.
+> **Chave dos módulos (GPIO 4):** no deep sleep o ESP32-S3 gasta poucos microampères, mas o display, o SD e o DAC gastariam bem mais. Ligue o 3V3 desses três através de um MOSFET canal P (ex.: AO3401): source no 3V3, drain no VCC dos módulos, gate no GPIO 4 com um resistor de 100 kΩ do gate para o 3V3 (mantém desligado enquanto o ESP dorme). O firmware põe o GPIO 4 em LOW ao ligar e em HIGH antes de dormir. Sem o MOSFET montado, o GPIO 4 só fica solto e nada muda.
 
 ---
 
@@ -100,11 +110,13 @@ Não há botão de energia separado.
 | **USB-C D−** | GPIO 19 (USB nativa, fixo) |
 | **USB-C D+** | GPIO 20 (USB nativa, fixo) |
 | **USB-C VBUS (5 V)** → divisor 100 kΩ / 100 kΩ | GPIO 2 (HIGH = cabo ligado) |
-| **Bateria (+)** → divisor 100 kΩ / 100 kΩ | GPIO 1 (ADC: lê metade da tensão) |
+| **Bateria (+)** → divisor 100 kΩ / 100 kΩ, com 100 nF do GPIO 1 ao GND | GPIO 1 (ADC: lê metade da tensão) |
 | **USB-C CC1 e CC2** | 5,1 kΩ cada para o GND (sem isso, carregador USB-C não libera os 5 V) |
 | **USB-C VBUS** | entrada do carregador da bateria |
 
 > **Carregador:** o TP4056 carrega, mas o player não roda direito ligado na carga ao mesmo tempo. Um CI com caminho de energia (power-path, ex.: IP5306 ou BQ24074) deixa tocar música com o cabo ligado.
+>
+> **Regulador:** use um buck-boost de 3,3 V (a célula vai de 4,2 V a 3 V) ligado direto no pino 3V3 da placa. Gasta menos que subir para 5 V e passar pelo regulador da DevKitC.
 >
 > **Proteção:** use uma bateria com placa de proteção (corta em ~3 V) e, de preferência, um ESD nas linhas de dados (ex.: USBLC6-2).
 >
@@ -114,4 +126,4 @@ Não há botão de energia separado.
 
 ## 📌 GPIOs livres
 
-4, 38, 47 e 48 (o 48 é o LED RGB da DevKitC). Evite 0, 3, 45 e 46 (pinos de boot).
+38, 47 e 48 (o 48 é o LED RGB da DevKitC). Evite 0, 3, 45 e 46 (pinos de boot).

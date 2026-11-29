@@ -23,11 +23,11 @@
 class TrackList : public TrackSource
 {
     public:
-        static constexpr size_t MAX_TRACKS = 200;
+        static constexpr size_t MAX_TRACKS = 500;   // ~70 bytes de RAM por caminho
 
         TrackList(fs::FS &fs, const char *coverFolder);
 
-        // Lista os .mp3 de uma pasta (nao recursivo, ordem alfabetica).
+        // Lista os .mp3 da pasta e das subpastas (ordem alfabetica, sem diferenciar maiusculas).
         size_t scanFolder(const char *folder);
 
         // Substitui a lista (playlist). Os caminhos devem ser absolutos.
@@ -48,6 +48,9 @@ class TrackList : public TrackSource
         String coverFolder;
         std::vector<String> paths;
 
+        static constexpr int MAX_DEPTH = 4;   // /music/Artista/Album/CD1 cabe
+
+        size_t scanDir(const String &dirPath, int depth);
         bool decodeCoverFile(const String &path, const Mp3Info *embedded, uint16_t *out) const;
 };
 

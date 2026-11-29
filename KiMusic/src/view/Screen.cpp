@@ -3,6 +3,8 @@
 // =============================================================================
 #include "view/Screen.hpp"
 
+#include <string.h>
+
 // -----------------------------------------------------------------------------
 //  Driver do display: o LVGL chama flushDisplay com um retangulo pronto.
 // -----------------------------------------------------------------------------
@@ -38,22 +40,25 @@ void Screen::formatTime(char *out, size_t size, uint32_t seconds)
     );
 }
 
-// As fontes Montserrat embutidas no LVGL so tem ASCII: troca letras acentuadas
-// (U+00C0..U+00FF) pela letra base e o resto por '?'.
+// As fontes (src/fonts) tem ASCII, Latin-1 (acentos, c cedilha) e aspas/travessao
+// tipograficos. O resto vira '?' (a LVGL nao desenharia nada) e UTF-8 invalido e corrigido.
+static bool inFont(uint32_t cp)
+{
+    return (cp >= 0x20 && cp <= 0x7E) || (cp >= 0xA0 && cp <= 0xFF) ||
+           cp == 0x2013 || cp == 0x2014 || cp == 0x2018 || cp == 0x2019 ||
+           cp == 0x201C || cp == 0x201D || cp == 0x2022 || cp == '\n' ||
+           (cp >= 0xF000 && cp <= 0xF8FF);   // LV_SYMBOL_* (FontAwesome)
+}
+
 void Screen::toDisplayText(const char *utf8, char *out, size_t size)
 {
-    static const char LATIN1[] =
-        "AAAAAAACEEEEIIII"    // C0-CF
-        "DNOOOOOxOUUUUYPs"    // D0-DF
-        "aaaaaaaceeeeiiii"    // E0-EF
-        "dnooooo/ouuuuypy";   // F0-FF
-
     const uint8_t *in = (const uint8_t *)utf8;
     size_t n = 0;
 
-    while (*in && n + 1 < size) {
+    while (*in) {
         uint32_t cp;
         int extra;
+        const uint8_t *start = in;
         if (*in < 0x80)                { cp = *in; extra = 0; }
         else if ((*in & 0xE0) == 0xC0) { cp = *in & 0x1F; extra = 1; }
         else if ((*in & 0xF0) == 0xE0) { cp = *in & 0x0F; extra = 2; }
@@ -67,9 +72,17 @@ void Screen::toDisplayText(const char *utf8, char *out, size_t size)
             in++;
         }
 
-        if (cp < 0x80)                       out[n++] = (char)cp;
-        else if (cp >= 0xC0 && cp <= 0xFF)   out[n++] = LATIN1[cp - 0xC0];
-        else                                 out[n++] = '?';
+        bool keep = inFont(cp);
+        size_t len = keep ? (size_t)(in - start) : 1;
+        if (n + len >= size) {
+            break;   // nao corta um caractere no meio
+        }
+        if (keep) {
+            memcpy(out + n, start, len);
+        } else {
+            out[n] = '?';
+        }
+        n += len;
     }
     out[n] = '\0';
 }
@@ -151,7 +164,7 @@ void Screen::createCover()
 void Screen::initBacklight(uint8_t pin, uint8_t ledcChannel)
 {
     backlightChannel = ledcChannel;
-    ledcSetup(ledcChannel, 5000 /* Hz */, 8 /* bits: 0..255 */);
+    ledcSetup(ledcChannel, 25000 /* Hz: acima do audivel, nao apita no fone */, 8 /* bits: 0..255 */);
     ledcAttachPin(pin, ledcChannel);
     ledcWrite(ledcChannel, 0);   // apagado ate o brilho salvo ser aplicado
 }
@@ -177,10 +190,10 @@ void Screen::showMessage(const char *text)
     lv_obj_set_style_border_width(overlay, 0, LV_PART_MAIN);
     lv_obj_set_style_bg_color(overlay, lv_color_black(), LV_PART_MAIN);
 
-    char ascii[64];
-    toDisplayText(text, ascii, sizeof(ascii));
+    char shown[64];
+    toDisplayText(text, shown, sizeof(shown));
     lv_obj_t *label = lv_label_create(overlay);
-    lv_label_set_text(label, ascii);
+    lv_label_set_text(label, shown);
     lv_obj_set_style_text_font(label, &lv_font_montserrat_18, LV_PART_MAIN);
     lv_obj_center(label);
 

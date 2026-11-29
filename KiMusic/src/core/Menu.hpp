@@ -100,6 +100,7 @@ class Menu
 
         Page currentPage = Page::Closed;
         int selection = 0;              // indice do item na pagina atual
+        void finishBrightness();
         bool editingBrightness = false; // encoder ajusta o brilho em vez de mover a selecao
         std::string notice;             // aviso temporario no titulo (ex.: "Adicionada!")
 

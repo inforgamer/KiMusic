@@ -122,14 +122,13 @@ void ui_Screen1_screen_init(void)
 
     ui_fila = lv_img_create(ui_Center);
     lv_img_set_src(ui_fila, &ui_img_1510839123);
-    lv_obj_set_width(ui_fila, 382);
-    lv_obj_set_height(ui_fila, 342);
+    lv_obj_set_width(ui_fila, 12);
+    lv_obj_set_height(ui_fila, 10);
     lv_obj_set_x(ui_fila, 121);
     lv_obj_set_y(ui_fila, 65);
     lv_obj_set_align(ui_fila, LV_ALIGN_CENTER);
     lv_obj_add_flag(ui_fila, LV_OBJ_FLAG_ADV_HITTEST);     /// Flags
     lv_obj_clear_flag(ui_fila, LV_OBJ_FLAG_SCROLLABLE);      /// Flags
-    lv_img_set_zoom(ui_fila, 10);
 
     ui_TimeMusic = lv_label_create(ui_Center);
     lv_obj_set_width(ui_TimeMusic, LV_SIZE_CONTENT);   /// 1

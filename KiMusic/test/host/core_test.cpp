@@ -753,8 +753,10 @@ static void testMenuSettings()
     m.rotate(+20);
     CHECK_EQ(dev.level, DeviceControl::BRIGHTNESS_MAX);
     CHECK_EQ(m.selected(), 0);                 // a selecao nao andou durante a edicao
+    int savesBefore = dev.saves;
     m.select();                                // confirma
     CHECK_EQ(m.isEditing(), false);
+    CHECK_EQ(dev.saves, savesBefore + 1);      // grava uma vez ao sair, nao a cada passo
     CHECK_EQ(view.menuRows[0], std::string("Brilho: 100%"));
 
     m.rotate(+1);                              // Desligar tela

@@ -6,9 +6,32 @@
 #include <Arduino.h>
 #include <esp_sleep.h>
 #include <driver/rtc_io.h>
+#include <driver/gpio.h>
 
 namespace Power
 {
+
+static int modulesPin = -1;   // definido por modulesOn()
+
+void modulesOn(uint8_t switchPin)
+{
+    modulesPin = switchPin;
+    gpio_hold_dis((gpio_num_t)switchPin);   // estava preso em HIGH durante o deep sleep
+    pinMode(switchPin, OUTPUT);
+    digitalWrite(switchPin, LOW);
+    delay(20);   // display e SD estabilizam antes do primeiro comando
+}
+
+static void modulesOff()
+{
+    if (modulesPin < 0) {
+        return;   // ainda desligados (handleWakeup voltando a dormir): o hold continua valendo
+    }
+    digitalWrite(modulesPin, HIGH);
+    // Mantem HIGH no deep sleep (alem do resistor de pull-up no gate).
+    gpio_hold_en((gpio_num_t)modulesPin);
+    gpio_deep_sleep_hold_en();
+}
 
 void handleWakeup(uint8_t buttonPin, uint32_t holdMs)
 {
@@ -44,6 +67,8 @@ void sleep(uint8_t buttonPin)
 
     Serial.println("Desligado. Segure o botao central 2 s para ligar.");
     Serial.flush();
+
+    modulesOff();
 
     // Acorda quando o botao (ligado ao GND) for para LOW.
     rtc_gpio_pullup_en((gpio_num_t)buttonPin);

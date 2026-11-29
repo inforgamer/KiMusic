@@ -24,7 +24,7 @@ void Menu::close()
         return;
     }
     currentPage = Page::Closed;
-    editingBrightness = false;
+    finishBrightness();
     view.menuClosed();
 }
 
@@ -38,6 +38,13 @@ void Menu::goTo(Page page, int item)
 // -----------------------------------------------------------------------------
 //  Navegacao
 // -----------------------------------------------------------------------------
+
+// Sai do ajuste de brilho e grava uma vez (gravar a cada passo travava o loop e gastava a flash).
+void Menu::finishBrightness()
+{
+    if (editingBrightness && device) device->saveSettings();
+    editingBrightness = false;
+}
 
 void Menu::adjust(int delta)
 {
@@ -84,7 +91,7 @@ void Menu::back()
 {
     notice.clear();
     if (editingBrightness) {
-        editingBrightness = false;      // sai da edicao (o brilho ja foi aplicado)
+        finishBrightness();             // sai da edicao (o brilho ja foi aplicado)
         render();
         return;
     }
@@ -233,7 +240,8 @@ void Menu::selectSettings()
     switch (selection) {
         case SET_BRIGHTNESS:
             if (device) {
-                editingBrightness = !editingBrightness;   // 1o clique edita, 2o confirma
+                if (editingBrightness) finishBrightness();   // 2o clique confirma
+                else editingBrightness = true;               // 1o clique edita
                 render();
             }
             break;

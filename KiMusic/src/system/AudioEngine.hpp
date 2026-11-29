@@ -4,7 +4,7 @@
 //  Implementa AudioBackend com a biblioteca ESP8266Audio:
 //
 //    SD (arquivo) -> buffer de 16 KB na RAM -> decodificador MP3 (libmad)
-//                 -> saida I2S (conta as amostras) -> PCM5102A -> P2
+//                 -> saida I2S 32 bits (volume sem perder bits) -> PCM5102A -> P2
 //
 //  - A decodificacao roda numa tarefa propria no nucleo 0; o loop do Arduino
 //    (tela, botoes) fica no nucleo 1. Assim redesenhar a tela ou decodificar

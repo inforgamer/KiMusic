@@ -71,13 +71,15 @@ def search_cover(query):
 def main(card):
     music, covers = os.path.join(card, "music"), os.path.join(card, "cover")
     os.makedirs(covers, exist_ok=True)
-    for name in sorted(os.listdir(music)):
-        if not name.lower().endswith(".mp3"):
+    names = sorted(os.path.join(folder, n) for folder, _, files in os.walk(music) for n in files)
+    for path in names:
+        name = os.path.basename(path)
+        if not name.lower().endswith(".mp3") or name.startswith("."):
             continue
         base = os.path.splitext(name)[0]
         if any(os.path.exists(os.path.join(covers, base + ext)) for ext in (".jpg", ".jpeg", ".png")):
             continue
-        title, artist, embedded = read_tag(os.path.join(music, name))
+        title, artist, embedded = read_tag(path)
         if embedded:
             continue
         if artist and title.startswith(artist + " - "):
