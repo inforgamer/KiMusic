@@ -774,7 +774,8 @@ static void testMenuSettings()
     m.rotate(+Menu::ITEM_SETTINGS);
     m.select();
     CHECK_EQ(m.page() == Menu::Page::Settings, true);
-    std::vector<std::string> expected = {"Brilho: 80%", "Desligar tela", "Modo USB (PC)", "Desligar", "Voltar"};
+    std::vector<std::string> expected = {"Brilho: 80%", "ReplayGain: Álbum", "Desligar tela", "Modo USB (PC)",
+                                         "Desligar", "Voltar"};
     CHECK_EQ(view.menuRows, expected);
 
     m.select();                                // entra na edicao do brilho
@@ -792,6 +793,12 @@ static void testMenuSettings()
     CHECK_EQ(m.isEditing(), false);
     CHECK_EQ(dev.saves, savesBefore + 1);      // grava uma vez ao sair, nao a cada passo
     CHECK_EQ(view.menuRows[0], std::string("Brilho: 100%"));
+
+    m.rotate(+1);                              // ReplayGain: Album -> Desligado (e grava)
+    m.select();
+    CHECK_EQ(p.replayGain() == ReplayGainMode::Off, true);
+    CHECK_EQ(dev.saves, savesBefore + 2);
+    CHECK_EQ(view.menuRows[1], std::string("ReplayGain: Desligado"));
 
     m.rotate(+1);                              // Desligar tela
     m.select();

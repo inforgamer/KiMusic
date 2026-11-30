@@ -117,6 +117,19 @@ std::string decodeText(const uint8_t *b, size_t len)
     }
 }
 
+// "REPLAYGAIN_TRACK_GAIN" = "-6.54 dB" (ID3 TXXX ou comentario do FLAC).
+void readReplayGain(const std::string &key, const std::string &value, Mp3Info &out)
+{
+    std::string k;
+    for (char c : key) k += (char)toupper((unsigned char)c);
+    float *target = k == "REPLAYGAIN_TRACK_GAIN" ? &out.trackGainDb :
+                    k == "REPLAYGAIN_ALBUM_GAIN" ? &out.albumGainDb : nullptr;
+    if (!target) return;
+    char *end = nullptr;
+    float db = strtof(value.c_str(), &end);
+    if (end != value.c_str() && db > -60.0f && db < 30.0f) *target = db;
+}
+
 // Frame de imagem:
 //   v2.3/v2.4 APIC: codificacao, MIME\0, tipo, descricao\0, dados
 //   v2.2 PIC:       codificacao, formato (3 letras), tipo, descricao\0, dados
@@ -247,8 +260,9 @@ uint32_t readId3v2(ByteReader &r, Mp3Info &out, uint32_t &tlenMs)
         else if (!strcmp(id, "TALB") || !strcmp(id, "TAL")) target = &out.album;
         else if (!strcmp(id, "TLEN") || !strcmp(id, "TLE")) isLength = true;
         bool isPicture = !strcmp(id, "APIC") || !strcmp(id, "PIC");
+        bool isUserText = !strcmp(id, "TXXX") || !strcmp(id, "TXX");
 
-        if (!target && !isLength && !isPicture) {
+        if (!target && !isLength && !isPicture && !isUserText) {
             continue;
         }
 
@@ -280,6 +294,21 @@ uint32_t readId3v2(ByteReader &r, Mp3Info &out, uint32_t &tlenMs)
 
         size_t len = fSize < MAX_TEXT_FRAME ? fSize : MAX_TEXT_FRAME;
         if (len == 0 || !f.readAt(fPos, data, len)) {
+            continue;
+        }
+
+        if (isUserText) {   // codificacao, descricao, valor: so o ReplayGain interessa
+            // decodeText para no primeiro 0: a descricao sai direto; o valor vem
+            // depois do terminador (00, ou 00 00 alinhado em UTF-16).
+            bool wide = data[0] == 1 || data[0] == 2;
+            size_t i = 1;
+            while (wide ? (i + 1 < len && (data[i] || data[i + 1])) : (i < len && data[i])) i += wide ? 2 : 1;
+            i += wide ? 2 : 1;
+            if (i < len) {
+                std::string key = decodeText(data, len);
+                data[i - 1] = data[0];   // o valor tambem comeca com o byte de codificacao
+                readReplayGain(key, decodeText(data + i - 1, len - i + 1), out);
+            }
             continue;
         }
 
@@ -423,6 +452,7 @@ void readVorbisComments(ByteReader &r, uint32_t pos, uint32_t end, Mp3Info &out)
             std::string field((const char *)text, len);
             std::string value = field.substr(field.find('=') + 1);
             trim(value);
+            readReplayGain(field.substr(0, field.find('=')), value, out);
             if (keyIs(field, "TITLE") && out.title.empty()) out.title = value;
             else if (keyIs(field, "ARTIST") && out.artist.empty()) out.artist = value;
             else if (keyIs(field, "ALBUM") && out.album.empty()) out.album = value;

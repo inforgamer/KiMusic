@@ -67,6 +67,8 @@ class Player
         void setVolume(int value);       // 0..100
         void setRepeat(RepeatMode mode) { repeatMode = mode; notifyModes(); }
         void cycleRepeat();              // Desligado -> Todas -> Uma -> Desligado
+        void setReplayGain(ReplayGainMode mode) { rgMode = mode; if (audio) audio->setReplayGain(mode); }
+        void cycleReplayGain();          // Desligado -> Faixa -> Album -> Desligado
 
         // Aleatorio. Para ShuffleMode::All e preciso passar todas as musicas:
         // a lista atual vira 'all' (mantendo a musica que esta tocando).
@@ -77,6 +79,7 @@ class Player
         bool isPlaying() const { return playing; }
         RepeatMode repeat() const { return repeatMode; }
         ShuffleMode shuffle() const { return shuffleMode; }
+        ReplayGainMode replayGain() const { return rgMode; }
         int volume() const { return currentVolume; }
         uint32_t elapsed() const { return elapsedSeconds; }
         size_t trackIndex() const { return order.empty() ? 0 : order[position]; }   // indice na lista
@@ -100,6 +103,7 @@ class Player
         bool playing = false;
         RepeatMode repeatMode = RepeatMode::Off;
         ShuffleMode shuffleMode = ShuffleMode::Off;
+        ReplayGainMode rgMode = ReplayGainMode::Album;
         int currentVolume = VOLUME_DEFAULT;
 
         uint32_t elapsedSeconds = 0;

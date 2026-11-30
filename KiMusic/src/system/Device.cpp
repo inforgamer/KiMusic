@@ -12,6 +12,7 @@ static constexpr const char *PREFS_NAMESPACE = "kimusic";
 static constexpr const char *KEY_BRIGHTNESS  = "brightness";
 static constexpr const char *KEY_VOLUME      = "volume";
 static constexpr const char *KEY_REPEAT      = "repeat";
+static constexpr const char *KEY_REPLAYGAIN  = "replaygain";
 
 Device::Device(Screen &s, Player &p, AudioBackend &a, uint8_t buttonPin, uint8_t usbExit)
     : screen(s), player(p), audio(a), powerButtonPin(buttonPin), usbExitPin(usbExit) {}
@@ -34,8 +35,12 @@ void Device::begin()
         player.setRepeat((RepeatMode)repeat);
     }
 
-    Serial.printf("Ajustes: brilho %d%%, volume %d, repetir %s\r\n",
-                  brightnessPercent, player.volume(), repeatModeName(player.repeat()));
+    uint8_t rg = prefs.getUChar(KEY_REPLAYGAIN, (uint8_t)ReplayGainMode::Album);
+    player.setReplayGain(rg <= (uint8_t)ReplayGainMode::Album ? (ReplayGainMode)rg : ReplayGainMode::Album);
+
+    Serial.printf("Ajustes: brilho %d%%, volume %d, repetir %s, ReplayGain %s\r\n",
+                  brightnessPercent, player.volume(), repeatModeName(player.repeat()),
+                  replayGainName(player.replayGain()));
 }
 
 void Device::setBrightness(int percent)
@@ -109,6 +114,7 @@ void Device::saveSettings()
     prefs.putUChar(KEY_BRIGHTNESS, (uint8_t)brightnessPercent);
     prefs.putUChar(KEY_VOLUME, (uint8_t)player.volume());
     prefs.putUChar(KEY_REPEAT, (uint8_t)player.repeat());
+    prefs.putUChar(KEY_REPLAYGAIN, (uint8_t)player.replayGain());
 }
 
 void Device::powerOff()

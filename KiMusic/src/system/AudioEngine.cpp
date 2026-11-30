@@ -426,6 +426,8 @@ bool AudioEngine::start(const std::string &path, const Mp3Info &info, uint32_t s
         ring.attach(file);
         output->samples = 0;
         startOffsetSeconds = startSeconds;
+        trackGain = replayGainFor(info);
+        applyGain();
         gen = info.flac ? (AudioGenerator *)flac : (AudioGenerator *)mp3;
         ok = gen->begin(&ring, output);
         decoderOpen = true;   // mesmo se falhar, stop() precisa limpar o que o begin() abriu
@@ -529,8 +531,24 @@ void AudioEngine::setVolume(int volume)
         return;   // begin() ainda nao foi chamado
     }
     xSemaphoreTake(lock, portMAX_DELAY);
-    output->SetGain(gain);
+    volumeGain = gain;
+    applyGain();
     xSemaphoreGive(lock);
+}
+
+// Modo Album sem tag de album usa a de faixa (e vice-versa). Sem tag: sem ajuste.
+float AudioEngine::replayGainFor(const Mp3Info &info) const
+{
+    if (rgMode == ReplayGainMode::Off) return 1.0f;
+    float db = rgMode == ReplayGainMode::Album ? info.albumGainDb : info.trackGainDb;
+    if (isnan(db)) db = rgMode == ReplayGainMode::Album ? info.trackGainDb : info.albumGainDb;
+    if (isnan(db)) return 1.0f;
+    return powf(10.0f, (db - RG_HEADROOM_DB) / 20.0f);
+}
+
+void AudioEngine::applyGain()
+{
+    output->SetGain(volumeGain * trackGain);   // SetGain limita a 1.0 (sem passar do fundo de escala)
 }
 
 AudioFileSourceFS *AudioEngine::openAt(const std::string &path, uint32_t offset)
@@ -564,6 +582,7 @@ void AudioEngine::setNext(const std::string &path, const Mp3Info &info)
             if (nextFile) {
                 nextPath = path;
                 nextFlac = info.flac;
+                nextGain = replayGainFor(info);
                 ring.queue(nextFile);
             }
         }
@@ -590,6 +609,8 @@ bool AudioEngine::handoffLocked()
     }
     output->samples = 0;
     startOffsetSeconds = 0;
+    trackGain = nextGain;
+    applyGain();   // rampa de 8 ms, ~46 ms antes da emenda (latencia do DMA)
     advanced = true;
     return true;
 }

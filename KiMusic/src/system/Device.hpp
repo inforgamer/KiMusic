@@ -4,7 +4,7 @@
 //  Implementa DeviceControl (usado pelo Menu e pelo InputRouter): brilho, apagar
 //  a tela (a musica continua) e desligar. Tambem guarda os ajustes na memoria
 //  flash (NVS, biblioteca Preferences), para voltarem iguais ao ligar:
-//    brilho, volume e Repetir (gravados em saveSettings(), nunca a cada passo).
+//    brilho, volume, Repetir e ReplayGain (gravados em saveSettings(), nunca a cada passo).
 //  E mostra a bateria (medidor MAX17048 no I2C) e liga o modo USB.
 // =============================================================================
 #ifndef SYSTEM_DEVICE_HPP

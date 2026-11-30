@@ -49,6 +49,7 @@ class AudioEngine : public AudioBackend
         void resume() override;
         void stop() override;
         void setVolume(int volume) override;
+        void setReplayGain(ReplayGainMode mode) override { rgMode = mode; }
         uint32_t position() const override;
         uint32_t underruns() const;        // vezes que o decodificador esperou o SD
         bool finished() const override { return isFinished; }
@@ -69,6 +70,7 @@ class AudioEngine : public AudioBackend
         static constexpr UBaseType_t READER_PRIORITY = 4; // ambos acima do loop do Arduino (1, nucleo 1)
         static constexpr BaseType_t TASK_CORE = 0;
         static constexpr float VOLUME_MIN_DB = -60.0f;   // volume 1; abaixo disso (0) e mudo
+        static constexpr float RG_HEADROOM_DB = 1.0f;    // ReplayGain com folga (picos nao distorcem)
 
         fs::FS &fs;
         uint8_t pinBck, pinLrck, pinDout, pinMute;
@@ -85,6 +87,14 @@ class AudioEngine : public AudioBackend
         std::string nextPath;
         bool nextFlac = false;
         volatile bool advanced = false;    // passou sozinho para a proxima (takeAdvanced)
+
+        // Ganho = volume (dB) x ReplayGain da musica tocando (com 1 dB de folga).
+        ReplayGainMode rgMode = ReplayGainMode::Album;
+        float volumeGain = 0.0f;
+        float trackGain = 1.0f;            // ReplayGain da musica atual
+        float nextGain = 1.0f;             // da proxima (aplicado na troca gapless)
+        float replayGainFor(const Mp3Info &info) const;
+        void applyGain();
 
         bool decoderOpen = false;          // mp3->begin() foi chamado e ainda nao teve stop()
         volatile State state = State::Idle;

@@ -20,6 +20,23 @@ enum class ShuffleMode
     All         // troca para todas as musicas do SD e embaralha
 };
 
+// ReplayGain: iguala o volume entre musicas/discos pelas tags.
+enum class ReplayGainMode
+{
+    Off,
+    Track,   // cada musica no mesmo volume
+    Album    // cada disco no mesmo volume (mantem a dinamica entre faixas)
+};
+
+inline const char *replayGainName(ReplayGainMode mode)
+{
+    switch (mode) {
+        case ReplayGainMode::Track: return "Faixa";
+        case ReplayGainMode::Album: return "Álbum";
+        default:                    return "Desligado";
+    }
+}
+
 inline const char *repeatModeName(RepeatMode mode)
 {
     switch (mode) {

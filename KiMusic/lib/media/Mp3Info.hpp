@@ -11,6 +11,7 @@
 #ifndef MP3INFO_HPP
 #define MP3INFO_HPP
 
+#include <math.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <string>
@@ -32,6 +33,10 @@ struct Mp3Info
     std::string artist;     // UTF-8
     std::string album;      // UTF-8
     uint32_t duration = 0;  // segundos (0 = desconhecida)
+
+    // ReplayGain (TXXX no ID3, REPLAYGAIN_* no FLAC), em dB. NAN = sem a tag.
+    float trackGainDb = NAN;
+    float albumGainDb = NAN;
 
     // So FLAC (STREAMINFO): para saltar por amostra e para o log.
     bool flac = false;

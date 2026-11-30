@@ -392,6 +392,12 @@ void Player::seekBy(int steps)
     }
 }
 
+void Player::cycleReplayGain()
+{
+    setReplayGain(rgMode == ReplayGainMode::Off ? ReplayGainMode::Track :
+                  rgMode == ReplayGainMode::Track ? ReplayGainMode::Album : ReplayGainMode::Off);
+}
+
 void Player::cycleRepeat()
 {
     repeatMode = (repeatMode == RepeatMode::Off) ? RepeatMode::All :

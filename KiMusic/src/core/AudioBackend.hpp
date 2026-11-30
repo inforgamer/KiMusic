@@ -15,6 +15,7 @@
 #include <string>
 
 #include "Mp3Info.hpp"
+#include "core/Types.hpp"
 
 class AudioBackend
 {
@@ -30,6 +31,7 @@ class AudioBackend
         virtual void stop() = 0;     // fecha o arquivo
 
         virtual void setVolume(int volume) = 0;   // 0..100
+        virtual void setReplayGain(ReplayGainMode mode) { (void)mode; }   // vale a partir da proxima musica
 
         // Segundos tocados desde o inicio da musica.
         virtual uint32_t position() const = 0;

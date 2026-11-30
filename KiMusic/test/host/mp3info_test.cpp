@@ -5,6 +5,7 @@
 
 #include "test_util.hpp"
 
+#include <cmath>
 #include <string>
 
 // ---------- testes ----------
@@ -150,11 +151,45 @@ static void testFlac()
     CHECK_EQ(info.coverFormat == CoverFormat::Jpeg, true);
     CHECK_EQ(info.coverOffset, cover);
     CHECK_EQ(info.coverSize, 4u);
+    CHECK_EQ(std::isnan(info.trackGainDb), true);   // sem tag
+}
+
+static void testReplayGain()
+{
+    std::printf("ReplayGain (ID3 TXXX Latin-1 e UTF-16)\n");
+    // TXXX Latin-1: 0, "REPLAYGAIN_TRACK_GAIN\0", "-6.54 dB"
+    std::vector<uint8_t> f1 = {0};
+    const char *k1 = "REPLAYGAIN_TRACK_GAIN", *v1 = "-6.54 dB";
+    f1.insert(f1.end(), k1, k1 + std::strlen(k1) + 1);
+    f1.insert(f1.end(), v1, v1 + std::strlen(v1));
+    // TXXX UTF-16 LE com BOM: 1, FFFE "replaygain_album_gain" 0000, FFFE "+2.00 dB"
+    std::vector<uint8_t> f2 = {1, 0xFF, 0xFE};
+    for (const char *c = "replaygain_album_gain"; *c; c++) { f2.push_back((uint8_t)*c); f2.push_back(0); }
+    f2.insert(f2.end(), {0, 0, 0xFF, 0xFE});
+    for (const char *c = "+2.00 dB"; *c; c++) { f2.push_back((uint8_t)*c); f2.push_back(0); }
+
+    std::vector<uint8_t> frames;
+    for (auto *f : {&f1, &f2}) {
+        uint32_t n = (uint32_t)f->size();
+        frames.insert(frames.end(), {'T', 'X', 'X', 'X', (uint8_t)(n >> 24), (uint8_t)(n >> 16), (uint8_t)(n >> 8), (uint8_t)n, 0, 0});
+        frames.insert(frames.end(), f->begin(), f->end());
+    }
+    MemoryReader r;
+    uint32_t size = (uint32_t)frames.size();
+    r.data = {'I', 'D', '3', 3, 0, 0, (uint8_t)((size >> 21) & 0x7F), (uint8_t)((size >> 14) & 0x7F),
+              (uint8_t)((size >> 7) & 0x7F), (uint8_t)(size & 0x7F)};
+    r.data.insert(r.data.end(), frames.begin(), frames.end());
+
+    Mp3Info info;
+    readMp3Info(r, info);
+    CHECK_EQ(std::fabs(info.trackGainDb + 6.54f) < 0.001f, true);
+    CHECK_EQ(std::fabs(info.albumGainDb - 2.0f) < 0.001f, true);
 }
 
 int main(int argc, char **argv)
 {
     testFlac();
+    testReplayGain();
     testId3v23Utf16AndCbr();
     testXing();
     testTlenAndV24();

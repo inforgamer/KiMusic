@@ -251,6 +251,12 @@ void Menu::selectSettings()
             }
             break;
 
+        case SET_REPLAYGAIN:
+            player.cycleReplayGain();
+            if (device) device->saveSettings();
+            render();
+            break;
+
         case SET_SCREEN_OFF:
             close();
             if (device) {
@@ -313,6 +319,7 @@ std::string Menu::itemText(int item) const
                     std::string value = std::to_string(device ? device->brightness() : 100) + "%";
                     return editingBrightness ? "Brilho: < " + value + " >" : "Brilho: " + value;
                 }
+                case SET_REPLAYGAIN: return std::string("ReplayGain: ") + replayGainName(player.replayGain());
                 case SET_SCREEN_OFF: return "Desligar tela";
                 case SET_USB:        return "Modo USB (PC)";
                 case SET_POWER_OFF:  return "Desligar";

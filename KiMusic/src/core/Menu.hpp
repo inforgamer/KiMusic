@@ -11,6 +11,7 @@
 //     |- Favoritar musica ...... adiciona a musica atual na playlist Favoritas
 //     |- Configuracoes
 //     |    |- Brilho: NN% ...... clique para ajustar com a roda, clique para salvar
+//     |    |- ReplayGain: <modo>  Desligado -> Faixa -> Album (vale na proxima musica)
 //     |    |- Desligar tela .... apaga so a tela; a musica continua
 //     |    |- Modo USB (PC)
 //     |    |- Desligar ......... desliga o aparelho (para ligar: segurar a chave 2 s)
@@ -70,6 +71,7 @@ class Menu
         enum SettingsItem
         {
             SET_BRIGHTNESS = 0,
+            SET_REPLAYGAIN,
             SET_SCREEN_OFF,
             SET_USB,
             SET_POWER_OFF,
