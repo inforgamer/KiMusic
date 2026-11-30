@@ -147,6 +147,13 @@ void Player::update(uint32_t nowMs)
     if (usesAudio()) {
         if (audioError) {               // arquivo nao abriu: pula
             audioError = false;
+            if (audio->mediaMissing()) {
+                failStreak = 0;
+                playing = false;
+                notifyStatus();
+                view.notice("Cartão SD removido");
+                return;
+            }
             if (failStreak >= source->count()) {
                 // Nenhuma musica da lista abriu (ex.: SD removido): pausa em vez
                 // de girar a lista para sempre.

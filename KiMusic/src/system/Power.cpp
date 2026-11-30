@@ -65,7 +65,7 @@ void sleep(uint8_t buttonPin)
         delay(5);
     }
 
-    Serial.println("Desligado. Segure Energia 2 s para ligar.");
+    log_i("Desligado. Segure Energia 2 s para ligar.");
     Serial.flush();
 
     modulesOff();

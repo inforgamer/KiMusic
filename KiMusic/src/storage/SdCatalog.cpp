@@ -91,7 +91,7 @@ const TrackSource *SdCatalog::openPlaylist(size_t index)
         return nullptr;   // a playlist carregada antes continua intacta
     }
     playlist.setPaths(std::move(paths));
-    Serial.printf("Playlist %s: %u musicas\r\n",
+    log_i("Playlist %s: %u musicas",
                   playlistName(index).c_str(), (unsigned)playlist.count());
     return &playlist;
 }
@@ -190,6 +190,6 @@ Catalog::FavoriteResult SdCatalog::addToFavorites(const TrackSource &source, siz
     if (isNew) {
         scanPlaylists();   // a playlist Favoritas passa a aparecer no menu
     }
-    Serial.printf("Favoritas: + %s\r\n", target.c_str());
+    log_i("Favoritas: + %s", target.c_str());
     return FavoriteResult::Added;
 }

@@ -11,7 +11,7 @@ ScreenView::ScreenView(Screen &s) : screen(s) {}
 
 void ScreenView::trackChanged(const TrackSource &source, size_t index, const Mp3Info &info)
 {
-    Serial.printf("[%u/%u] %s - %s (%lu s)\r\n",
+    log_i("[%u/%u] %s - %s (%lu s)",
                   (unsigned)(index + 1), (unsigned)source.count(),
                   info.artist.c_str(), info.title.c_str(), (unsigned long)info.duration);
 
@@ -36,7 +36,7 @@ void ScreenView::poll(uint32_t nowMs)
         waitingResult = false;
         if (jobId == trackId) {   // senao a musica ja mudou: o buffer fica escondido
             screen.showCover(jobOk);
-            Serial.printf("Capa: %s (%lu ms)\r\n", jobOk ? "ok" : "nenhuma", (unsigned long)jobMs);
+            log_d("Capa: %s (%lu ms)", jobOk ? "ok" : "nenhuma", (unsigned long)jobMs);
         }
     }
 
@@ -81,13 +81,13 @@ void ScreenView::progressChanged(uint32_t elapsed, uint32_t duration)
 
 void ScreenView::statusChanged(bool playing)
 {
-    Serial.println(playing ? "Play" : "Pause");
+    log_d("%s", playing ? "Play" : "Pause");
     screen.setStatus(playing);
 }
 
 void ScreenView::notice(const std::string &text)
 {
-    Serial.printf("Aviso: %s\r\n", text.c_str());
+    log_d("Aviso: %s", text.c_str());
     screen.showNotice(text.c_str());
 }
 
@@ -98,13 +98,13 @@ void ScreenView::modesChanged(ShuffleMode shuffle, RepeatMode repeat)
 
 void ScreenView::controlsChanged(bool locked, bool touch)
 {
-    Serial.printf("Controles: %s, toque %s\r\n", locked ? "travados" : "livres", touch ? "ligado" : "desligado");
+    log_d("Controles: %s, toque %s", locked ? "travados" : "livres", touch ? "ligado" : "desligado");
     screen.setControls(locked, touch);
 }
 
 void ScreenView::volumeChanged(int volume)
 {
-    Serial.printf("Volume: %d\r\n", volume);
+    log_d("Volume: %d", volume);
     screen.setVolume(volume);
 }
 

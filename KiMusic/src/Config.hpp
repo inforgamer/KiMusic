@@ -69,6 +69,8 @@ namespace Config
 
     // ---- Diversos ----
     constexpr uint32_t SERIAL_BAUD  = 115200;
+    constexpr uint32_t HEALTH_LOG_MS = 3600000;   // heap, PSRAM e underruns no log (teste longo)
+    // Nivel do log: CORE_DEBUG_LEVEL no platformio.ini
     constexpr uint8_t BACKLIGHT_LEDC_CHANNEL = 7;  // canal PWM (LEDC) da luz de fundo
 
     // ---- Cartao SD ----

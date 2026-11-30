@@ -25,7 +25,7 @@ void Device::begin()
     prefs.begin(PREFS_NAMESPACE, false);
     gauge = FuelGauge::present();
     if (!gauge) {
-        Serial.println("Medidor de bateria (MAX17048) nao encontrado: sem %");
+        log_w("Medidor de bateria (MAX17048) nao encontrado: sem %%");
     }
 
     brightnessPercent = prefs.getUChar(KEY_BRIGHTNESS, BRIGHTNESS_DEFAULT);
@@ -41,7 +41,7 @@ void Device::begin()
     uint8_t rg = prefs.getUChar(KEY_REPLAYGAIN, (uint8_t)ReplayGainMode::Album);
     player.setReplayGain(rg <= (uint8_t)ReplayGainMode::Album ? (ReplayGainMode)rg : ReplayGainMode::Album);
 
-    Serial.printf("Ajustes: brilho %d%%, volume %d, repetir %s, ReplayGain %s\r\n",
+    log_i("Ajustes: brilho %d%%, volume %d, repetir %s, ReplayGain %s",
                   brightnessPercent, player.volume(), repeatModeName(player.repeat()),
                   replayGainName(player.replayGain()));
 }
@@ -55,7 +55,7 @@ void Device::resume()
     String track = prefs.getString(KEY_TRACK, "");
     uint32_t pos = prefs.getUInt(KEY_POSITION, 0);
     if (player.resume(track.c_str(), pos)) {
-        Serial.printf("Retomando %s em %u s\r\n", track.c_str(), (unsigned)player.elapsed());
+        log_i("Retomando %s em %u s", track.c_str(), (unsigned)player.elapsed());
     }
     savedTrack = player.trackIndex();
 }
@@ -109,7 +109,7 @@ void Device::update(uint32_t nowMs)
     int percent = FuelGauge::percent();
     screen.setBattery(percent);
     if (percent >= 0 && percent < Config::BATTERY_SHUTDOWN_PERCENT) {
-        Serial.printf("Bateria em %d%%: desligando\r\n", percent);
+        log_w("Bateria em %d%%: desligando", percent);
         if (screenIsOff) {
             screenOn();
         }
@@ -121,7 +121,7 @@ void Device::update(uint32_t nowMs)
 
 void Device::usbMode()
 {
-    Serial.println("Modo USB (o cartao vira pendrive no PC)");
+    log_i("Modo USB (o cartao vira pendrive no PC)");
     setCpuFrequencyMhz(Config::CPU_MHZ);   // pode ter vindo da tela apagada
     audio.stop();
     saveSettings();
@@ -139,7 +139,7 @@ void Device::screenOff()
     if (screenIsOff) {
         return;
     }
-    Serial.println("Tela apagada (a musica continua)");
+    log_i("Tela apagada (a musica continua)");
     screenIsOff = true;
     dimmed = false;
     screen.powerDown();
@@ -151,7 +151,7 @@ void Device::screenOn()
     if (!screenIsOff) {
         return;
     }
-    Serial.println("Tela acesa");
+    log_i("Tela acesa");
     setCpuFrequencyMhz(Config::CPU_MHZ);
     screenIsOff = false;
     lastActivity = millis();
@@ -176,7 +176,7 @@ void Device::saveSettings()
 
 void Device::powerOff()
 {
-    Serial.println("Desligando...");
+    log_i("Desligando...");
 
     audio.stop();                       // silencia o DAC
     saveSettings();

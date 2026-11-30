@@ -116,6 +116,8 @@ class FakeAudio : public AudioBackend
         bool advanced = false;
         void setNext(const std::string &p, const Mp3Info &) override { next = p; setNexts++; }
         bool takeAdvanced() override { bool a = advanced; advanced = false; return a; }
+        bool missing = false;
+        bool mediaMissing() const override { return missing; }
 };
 
 // ---------- Catalogo falso: todas as musicas + playlists ----------
@@ -390,6 +392,25 @@ static void testAudioPlayback()
     CHECK_EQ(p.trackIndex(), (size_t)1);
     CHECK_EQ(audio.path, std::string("/music/Faixa 2.mp3"));
     CHECK_EQ(audio.starts, 2);
+}
+
+static void testCardRemoved()
+{
+    std::printf("SD removido: pausa e avisa (sem girar a lista)\n");
+    FakeSource src({100, 100, 100}, "Faixa ", true);
+    FakeView view;
+    FakeAudio audio;
+    Player p(view);
+    p.setAudio(&audio);
+    uint32_t now = 0;
+    p.begin(src, now);
+    audio.failAlways = true;
+    audio.missing = true;
+    p.togglePlay();
+    run(p, now, 100);
+    CHECK_EQ(p.isPlaying(), false);
+    CHECK_EQ(audio.starts, 1);                 // nao tentou as outras
+    CHECK_EQ(view.lastNotice, std::string("Cartão SD removido"));
 }
 
 static void testResume()
@@ -1102,6 +1123,7 @@ int main()
     testRepeatModes();
     testInvalidTrack();
     testAudioPlayback();
+    testCardRemoved();
     testResume();
     testAudioGapless();
     testAudioSeek();

@@ -8,6 +8,7 @@
 #include <AudioGeneratorFLAC.h>
 #include <AudioOutput.h>
 #include <driver/i2s.h>
+#include <esp_task_wdt.h>
 
 // -----------------------------------------------------------------------------
 //  KiAudioOutput: saida I2S de 32 bits com volume e rampa
@@ -54,7 +55,7 @@ class KiAudioOutput : public AudioOutput
                 i2s_zero_dma_buffer(PORT);
                 i2s_set_sample_rates(PORT, hz);
                 gain = 0.0f;
-                Serial.printf("Audio: taxa %d Hz\r\n", hz);
+                log_d("Audio: taxa %d Hz", hz);
             }
             hertz = hz;
             return true;
@@ -264,7 +265,7 @@ class RingSource : public AudioFileSource
                         waitedSince = millis();
                         if (tail == 0) continue;   // comeco da musica: o anel ainda esta enchendo
                         underruns++;               // tocando e o SD nao acompanhou
-                        Serial.printf("Audio: underrun #%u (buffer do SD vazio)\r\n", (unsigned)underruns);
+                        log_w("Audio: underrun #%u (buffer do SD vazio)", (unsigned)underruns);
                     }
                     if (millis() - waitedSince > READ_TIMEOUT_MS) break;   // SD parou: trata como fim
                     vTaskDelay(1);
@@ -344,7 +345,7 @@ void AudioEngine::begin()
 #ifdef BOARD_HAS_PSRAM
     if (!bufferMemory) {
         bufferMemory = (uint8_t *)ps_malloc(BUFFER_BYTES);
-        if (!bufferMemory) Serial.println("Audio: PSRAM sem espaco para o buffer");
+        if (!bufferMemory) log_e("Audio: PSRAM sem espaco para o buffer");
     }
 #endif
     ring.setMemory(bufferMemory, BUFFER_BYTES);
@@ -387,12 +388,18 @@ void AudioEngine::taskEntry(void *self)
 
 void AudioEngine::taskLoop()
 {
+    esp_task_wdt_add(nullptr);   // travou (SD pendurado, decodificador em laco): reinicia a placa
     for (;;) {
+        esp_task_wdt_reset();
         bool busy = false;
 
         xSemaphoreTake(lock, portMAX_DELAY);
         if (state == State::Playing && gen->isRunning()) {
             if (!gen->loop()) {            // fim do arquivo (ou erro de leitura)
+                if (ring.getPos() + 8192 < ring.getSize()) {   // parou longe do fim
+                    log_e("Audio: arquivo com erro ou SD falhou em %u de %u bytes; pulando",
+                          (unsigned)ring.getPos(), (unsigned)ring.getSize());
+                }
                 if (!(nextFile && ring.spliced() && handoffLocked())) {
                     closeLocked();
                     isFinished = true;
@@ -436,7 +443,7 @@ bool AudioEngine::start(const std::string &path, const Mp3Info &info, uint32_t s
             startOffsetSeconds = 0;   // sem salto: toca do inicio
         }
         if (ok && info.flac) {
-            Serial.printf("Audio: FLAC %u Hz, %u bits (sai em 16 bits)\r\n",
+            log_i("Audio: FLAC %u Hz, %u bits (sai em 16 bits)",
                           (unsigned)info.sampleRate, (unsigned)info.bitsPerSample);
         }
     }
@@ -446,7 +453,9 @@ bool AudioEngine::start(const std::string &path, const Mp3Info &info, uint32_t s
         output->holdMute();
         output->setOpen(true);   // fade-in a partir do silencio
     } else {
-        Serial.printf("Audio: nao foi possivel tocar %s\r\n", path.c_str());
+        // Sem conseguir ler a pasta de musicas, o cartao saiu (ou parou de responder).
+        cardMissing = !file && !fs.exists(Config::MUSIC_FOLDER);
+        log_e("Audio: nao foi possivel tocar %s%s", path.c_str(), cardMissing ? " (SD removido?)" : "");
         closeLocked();
     }
     xSemaphoreGive(lock);

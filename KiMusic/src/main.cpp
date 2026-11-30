@@ -61,13 +61,13 @@ static bool initSD()
     digitalWrite(TFT_CS, HIGH);
 
     if (!SD.begin(Config::PIN_SD_CS, SPI, Config::SD_SPI_HZ)) {
-        Serial.println("Erro ao iniciar o SD! Usando musica demo.");
+        log_e("Erro ao iniciar o SD! Usando musica demo.");
         return false;
     }
-    Serial.printf("SD iniciado: %llu bytes\r\n", SD.cardSize());
+    log_i("SD iniciado: %llu bytes", SD.cardSize());
 
     size_t found = catalog.scan();
-    Serial.printf("Musicas em %s: %u | playlists: %u\r\n", Config::MUSIC_FOLDER,
+    log_i("Musicas em %s: %u | playlists: %u", Config::MUSIC_FOLDER,
                   (unsigned)found, (unsigned)catalog.playlistCount());
     return found > 0;
 }
@@ -87,13 +87,13 @@ void setup()
 
     Serial.begin(Config::SERIAL_BAUD);
     delay(500);
-    Serial.println("KiMusic iniciando...");
+    log_i("KiMusic iniciando...");
 
     Wire.begin(Config::PIN_I2C_SDA, Config::PIN_I2C_SCL, Config::I2C_HZ);   // toque e bateria
     screen.init();
     screen.initBacklight(Config::PIN_BACKLIGHT, Config::BACKLIGHT_LEDC_CHANNEL);
     if (!touch.begin()) {
-        Serial.println("Toque (FT6206) nao encontrado: so os botoes");
+        log_w("Toque (FT6206) nao encontrado: so os botoes");
     }
     app.begin();
     uiButton.begin();
@@ -109,7 +109,7 @@ void setup()
     player.begin(library(hasMusic), millis());
     device.resume();  // mesma musica e posicao de quando desligou (pausado)
 
-    Serial.printf("Pronto em %lu ms | heap livre %u | PSRAM livre %u\r\n",
+    log_i("Pronto em %lu ms | heap livre %u | PSRAM livre %u",
                   millis(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getFreePsram());
 }
 
@@ -130,11 +130,19 @@ void loop()
     device.update(millis());
     if (uiButton.poll() == ButtonEvent::Click) {
         screen.toggleLayout();
-        Serial.println("Interface trocada (botao BOOT)");
+        log_d("Interface trocada (botao BOOT)");
     }
     int row = screen.takeTappedRow();
     if (row >= 0) {
         menu.selectRow(row);
+    }
+
+    static uint32_t lastHealth = 0;
+    if (millis() - lastHealth >= Config::HEALTH_LOG_MS) {
+        lastHealth = millis();
+        log_i("Saude: %lu min | heap livre %u (min %u) | PSRAM livre %u | underruns %u",
+              millis() / 60000, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
+              (unsigned)ESP.getFreePsram(), (unsigned)audio.underruns());
     }
 
     if (device.takeCardChanged()) {   // voltou do modo USB: remonta o SD (o FAT em cache esta velho)

@@ -17,6 +17,8 @@
 //  - Sem estalo: fade de 8 ms em play/pause/troca de faixa/stop e o pino XSMT
 //    do PCM5102A mudo ate o DMA encher de som novo (boot e cada musica).
 //  - Tempo tocado = amostras enviadas ao DAC / taxa de amostragem.
+//  - Robustez: watchdog na tarefa de decodificacao; arquivo com erro termina a
+//    musica (o Player pula) e vai para o log; SD removido -> mediaMissing().
 // =============================================================================
 #ifndef SYSTEM_AUDIOENGINE_HPP
 #define SYSTEM_AUDIOENGINE_HPP
@@ -55,6 +57,7 @@ class AudioEngine : public AudioBackend
         bool finished() const override { return isFinished; }
         void setNext(const std::string &path, const Mp3Info &info) override;
         bool takeAdvanced() override { bool a = advanced; advanced = false; return a; }
+        bool mediaMissing() const override { return cardMissing; }
 
     private:
         enum class State : uint8_t { Idle, Playing, Paused };
@@ -87,6 +90,7 @@ class AudioEngine : public AudioBackend
         std::string nextPath;
         bool nextFlac = false;
         volatile bool advanced = false;    // passou sozinho para a proxima (takeAdvanced)
+        bool cardMissing = false;          // ultimo start() falhou sem a pasta de musicas
 
         // Ganho = volume (dB) x ReplayGain da musica tocando (com 1 dB de folga).
         ReplayGainMode rgMode = ReplayGainMode::Album;

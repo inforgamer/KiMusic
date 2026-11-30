@@ -43,6 +43,9 @@ class AudioBackend
         // arquivo e, no fim da atual, continua nela sem silencio e avisa em takeAdvanced().
         virtual void setNext(const std::string &path, const Mp3Info &info) { (void)path; (void)info; }
         virtual bool takeAdvanced() { return false; }   // true uma vez por troca automatica
+
+        // O ultimo start() falhou porque o cartao nao esta la (o Player pausa e avisa).
+        virtual bool mediaMissing() const { return false; }
 };
 
 #endif

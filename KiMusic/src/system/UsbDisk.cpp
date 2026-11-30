@@ -57,7 +57,7 @@ void UsbDisk::run(uint8_t exitPin)
     msc.mediaPresent(true);
     msc.begin(SD.numSectors(), SECTOR);
     USB.begin();
-    Serial.printf("Modo USB: %u setores\r\n", (unsigned)SD.numSectors());
+    log_i("Modo USB: %u setores", (unsigned)SD.numSectors());
 
     // shortcut: sem pino de VBUS no layout Walkman, tirar o cabo nao sai sozinho; se
     // precisar, ligar o VBUS num GPIO livre por divisor e voltar a checar aqui.
@@ -68,5 +68,5 @@ void UsbDisk::run(uint8_t exitPin)
     while (digitalRead(exitPin) == LOW) {
         delay(10);   // espera soltar: o App nao pode ver esse aperto como comando
     }
-    Serial.println(ejected ? "Modo USB: ejetado no PC" : "Modo USB: saiu sem ejetar");
+    log_i("%s", ejected ? "Modo USB: ejetado no PC" : "Modo USB: saiu sem ejetar");
 }

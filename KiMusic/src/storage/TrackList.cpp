@@ -49,7 +49,7 @@ size_t TrackList::scanFolder(const char *folder)
 
     if (found > MAX_TRACKS) {
         // shortcut: ficam as primeiras na ordem do cartao (nao alfabetica); subir MAX_TRACKS se precisar.
-        Serial.printf("Aviso: %u MP3 em %s, so %u carregados (limite)\r\n",
+        log_w("Aviso: %u MP3 em %s, so %u carregados (limite)",
                       (unsigned)found, folder, (unsigned)MAX_TRACKS);
     }
 
