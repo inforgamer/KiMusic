@@ -10,16 +10,19 @@
 #include <driver/i2s.h>
 
 // -----------------------------------------------------------------------------
-//  Saida I2S de 32 bits que conta as amostras tocadas
+//  KiAudioOutput: saida I2S de 32 bits com volume e rampa
 // -----------------------------------------------------------------------------
-//  O MP3 sai em 16 bits. Aplicar o volume em 16 bits joga fora resolucao (no
-//  volume 25 o ganho e 1/16 e sobram ~12 bits). Aqui a amostra vira 32 bits
-//  multiplicada pelo ganho, e o PCM5102A recebe os 16 bits inteiros atenuados.
+//  O decodificador entrega 16 bits. Aqui a amostra e multiplicada pelo ganho em
+//  ponto flutuante e sai em 32 bits: atenuar nao joga fora bits (a -40 dB o
+//  PCM5102A ainda recebe os 16 bits inteiros, so deslocados para baixo).
+//  Toda mudanca de ganho anda em rampa de RAMP_MS (sem degrau audivel).
 //  O driver fica instalado entre musicas; stop() so zera o DMA.
-class CountingI2S : public AudioOutput
+class KiAudioOutput : public AudioOutput
 {
     public:
-        CountingI2S(uint8_t bck, uint8_t lrck, uint8_t dout) : bck(bck), lrck(lrck), dout(dout)
+        static constexpr float RAMP_MS = 10.0f;
+
+        KiAudioOutput(uint8_t bck, uint8_t lrck, uint8_t dout) : bck(bck), lrck(lrck), dout(dout)
         {
             hertz = 44100;
             bps = 16;
@@ -28,11 +31,12 @@ class CountingI2S : public AudioOutput
 
         volatile uint32_t samples = 0;
 
+        // Ganho linear 0..1 (o volume em dB e convertido em AudioEngine::setVolume).
         bool SetGain(float f) override
         {
             if (f < 0.0f) f = 0.0f;
             if (f > 1.0f) f = 1.0f;
-            gainQ16 = (int32_t)(f * 65536.0f);   // 65536 = ganho 1.0
+            target = f * 65536.0f;   // 65536 = ganho 1.0 (16 bits -> topo dos 32 bits)
             return true;
         }
 
@@ -76,15 +80,22 @@ class CountingI2S : public AudioOutput
         bool ConsumeSample(int16_t sample[2]) override
         {
             MakeSampleStereo16(sample);
+            float g = gain;
+            if (g != target) {   // rampa: alcanca o alvo em RAMP_MS
+                float step = 65536.0f * 1000.0f / (RAMP_MS * hertz);
+                float diff = target - g;
+                g = (diff > step) ? g + step : (diff < -step) ? g - step : target;
+            }
             int32_t frame[2] = {
-                sample[RIGHTCHANNEL] * gainQ16,   // RIGHT_LEFT: direito no 1o slot (como a biblioteca)
-                sample[LEFTCHANNEL] * gainQ16
+                (int32_t)(sample[RIGHTCHANNEL] * g),   // RIGHT_LEFT: direito no 1o slot (como a biblioteca)
+                (int32_t)(sample[LEFTCHANNEL] * g)
             };
             size_t written = 0;
             i2s_write(PORT, frame, sizeof(frame), &written, 0);
             if (written == 0) {
-                return false;   // DMA cheio: a amostra sera reenviada depois
+                return false;   // DMA cheio: a amostra sera reenviada depois (sem avancar a rampa)
             }
+            gain = g;
             samples++;
             return true;
         }
@@ -101,7 +112,8 @@ class CountingI2S : public AudioOutput
         static constexpr i2s_port_t PORT = I2S_NUM_0;
         uint8_t bck, lrck, dout;
         bool installed = false;
-        volatile int32_t gainQ16 = 0;
+        float gain = 0.0f;              // ganho aplicado agora (x 65536), so a tarefa de audio mexe
+        volatile float target = 0.0f;   // ganho pedido (x 65536)
 };
 
 // Memoria do decodificador e do buffer alocada uma vez (sem fragmentar a RAM).
@@ -127,7 +139,7 @@ void AudioEngine::begin()
     pinMode(pinMute, OUTPUT);
     mute(true);
 
-    output = new CountingI2S(pinBck, pinLrck, pinDout);
+    output = new KiAudioOutput(pinBck, pinLrck, pinDout);
     output->SetGain(0.0f);
     mp3 = new AudioGeneratorMP3(mp3Memory, sizeof(mp3Memory));
 
@@ -233,7 +245,7 @@ void AudioEngine::stop()
 void AudioEngine::closeLocked()
 {
     if (decoderOpen) {
-        mp3->stop();          // libera o libmad e zera o DMA (CountingI2S::stop)
+        mp3->stop();          // libera o libmad e zera o DMA (KiAudioOutput::stop)
         decoderOpen = false;
     }
     delete buffered;
@@ -252,11 +264,12 @@ void AudioEngine::setVolume(int volume)
     if (volume < 0) volume = 0;
     if (volume > 100) volume = 100;
 
-    // Curva quadratica: o ouvido percebe volume de forma logaritmica.
-    // Ganho maximo 1.0 (sem distorcer); o minimo audivel e 1/64 (o I2S de 32 bits nao perde resolucao).
-    float v = volume / 100.0f;
-    float gain = v * v;
-    if (volume > 0 && gain < 1.0f / 64) gain = 1.0f / 64;
+    // Curva em dB: 1 = -60 dB ... 100 = 0 dB (0,6 dB por passo da roda); 0 = mudo.
+    float gain = 0.0f;
+    if (volume > 0) {
+        float db = VOLUME_MIN_DB * (100 - volume) / 99.0f;
+        gain = powf(10.0f, db / 20.0f);
+    }
 
     if (!lock) {
         return;   // begin() ainda nao foi chamado

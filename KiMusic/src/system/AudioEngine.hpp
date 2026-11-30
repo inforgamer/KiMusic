@@ -4,7 +4,7 @@
 //  Implementa AudioBackend com a biblioteca ESP8266Audio:
 //
 //    SD (arquivo) -> buffer de 16 KB na RAM -> decodificador MP3 (libmad)
-//                 -> saida I2S 32 bits (volume sem perder bits) -> PCM5102A -> P2
+//                 -> KiAudioOutput: I2S 32 bits, volume em dB com rampa -> PCM5102A -> P2
 //
 //  - A decodificacao roda numa tarefa propria no nucleo 0; o loop do Arduino
 //    (tela, botoes) fica no nucleo 1. Assim redesenhar a tela ou decodificar
@@ -29,7 +29,7 @@
 class AudioFileSourceFS;
 class AudioFileSourceBuffer;
 class AudioGeneratorMP3;
-class CountingI2S;
+class KiAudioOutput;
 
 class AudioEngine : public AudioBackend
 {
@@ -59,6 +59,7 @@ class AudioEngine : public AudioBackend
         static constexpr uint32_t TASK_STACK = 8 * 1024;   // o libmad usa bastante pilha
         static constexpr UBaseType_t TASK_PRIORITY = 3;   // acima do loop do Arduino (1)
         static constexpr BaseType_t TASK_CORE = 0;
+        static constexpr float VOLUME_MIN_DB = -60.0f;   // volume 1; abaixo disso (0) e mudo
 
         fs::FS &fs;
         uint8_t pinBck, pinLrck, pinDout, pinMute;
@@ -66,7 +67,7 @@ class AudioEngine : public AudioBackend
         SemaphoreHandle_t lock = nullptr;
         TaskHandle_t task = nullptr;
 
-        CountingI2S *output = nullptr;
+        KiAudioOutput *output = nullptr;
         AudioGeneratorMP3 *mp3 = nullptr;
         AudioFileSourceFS *file = nullptr;
         AudioFileSourceBuffer *buffered = nullptr;
