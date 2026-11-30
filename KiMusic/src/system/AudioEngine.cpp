@@ -43,10 +43,19 @@ class KiAudioOutput : public AudioOutput
             return true;
         }
 
+        // Toca na taxa do arquivo (sem reamostrar). Trocar o relogio com som no DMA
+        // estala: mudo, DMA zerado, nova taxa, e o som volta em fade quando o DMA encher.
+        // (Na troca de faixa o fade-out ja aconteceu em AudioEngine::start.)
         bool SetRate(int hz) override
         {
+            if (installed && (uint32_t)hz != (uint32_t)hertz) {
+                holdMute();
+                i2s_zero_dma_buffer(PORT);
+                i2s_set_sample_rates(PORT, hz);
+                gain = 0.0f;
+                Serial.printf("Audio: taxa %d Hz\r\n", hz);
+            }
             hertz = hz;
-            if (installed) i2s_set_sample_rates(PORT, hz);
             return true;
         }
 
@@ -77,7 +86,7 @@ class KiAudioOutput : public AudioOutput
                 installed = true;
             }
             i2s_zero_dma_buffer(PORT);
-            return SetRate(hertz);
+            return true;   // taxa: a da instalacao ou a ultima de SetRate
         }
 
         bool ConsumeSample(int16_t sample[2]) override
