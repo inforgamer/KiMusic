@@ -26,7 +26,7 @@ O coração do projeto roda em **C++**, focando em controle de baixo nível e pe
 * PlatformIO
 * LVGL 8.3 (Interface; a tela cassete é desenhada em código, em `view/Cassette`)
 * TFT_eSPI (Driver do display)
-* ESP8266Audio (Decodificador MP3 + saída I2S)
+* ESP8266Audio (Decodificadores MP3 e FLAC + saída I2S)
 * JPEGDEC e PNGdec (Capas do álbum)
 * VS Code & Wokwi (Simulação)
 * Git / GitHub
@@ -95,7 +95,7 @@ Menu
 ### Cartão SD
 
 ```
-/music/**/*.mp3                 músicas, também em subpastas (ordem alfabética, até 500)
+/music/**/*.mp3 e *.flac         músicas, também em subpastas (ordem alfabética, até 500); FLAC sai em 16 bits
 /cover/<nome da música>.jpg     capa (.jpg, .jpeg ou .png), se o MP3 não tiver uma embutida
 /playlists/<nome>.m3u           playlists (uma música por linha)
 /playlists/Favoritas.m3u        criada pelo "Favoritar música"
@@ -124,11 +124,11 @@ KiMusic/
 │  ├─ core/         Player, Menu e InputRouter (o que cada botão faz); sem Arduino, testados no PC
 │  ├─ input/        Encoder, Button (clique, segurar e repetir)
 │  ├─ storage/      TrackList, SdCatalog (músicas e playlists do SD), DemoSource
-│  ├─ system/       AudioEngine (MP3 → PCM5102A), Device (brilho/ajustes/bateria), Power,
+│  ├─ system/       AudioEngine (MP3/FLAC → PCM5102A, sem silêncio entre faixas), Device (brilho/ajustes/bateria), Power,
 │  │                Touch (FT6206), FuelGauge (MAX17048)
 │  └─ view/         Screen (LVGL), Cassette (tela Walkman) e ScreenView
 ├─ lib/
-│  ├─ media/        Mp3Info (tags/duração), CoverDecoder (capa JPEG) e TitleText (título limpo)
+│  ├─ media/        Mp3Info (tags/duração de MP3 e FLAC), CoverDecoder (capa JPEG) e TitleText (título limpo)
 └─ test/host/       testes no PC
 ```
 

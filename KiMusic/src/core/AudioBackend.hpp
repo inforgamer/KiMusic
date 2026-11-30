@@ -36,6 +36,11 @@ class AudioBackend
 
         // true quando a musica terminou (ou deu erro de leitura) desde o ultimo start().
         virtual bool finished() const = 0;
+
+        // Gapless: a musica que vem depois desta ("" = nenhuma). O backend ja abre o
+        // arquivo e, no fim da atual, continua nela sem silencio e avisa em takeAdvanced().
+        virtual void setNext(const std::string &path, const Mp3Info &info) { (void)path; (void)info; }
+        virtual bool takeAdvanced() { return false; }   // true uma vez por troca automatica
 };
 
 #endif

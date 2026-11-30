@@ -1,8 +1,8 @@
 // =============================================================================
 //  Mp3Info.hpp  -  Metadados de um arquivo MP3
 // -----------------------------------------------------------------------------
-//  Le, sem carregar o arquivo inteiro na memoria:
-//    - titulo, artista e album  (tags ID3 v2.2 / v2.3 / v2.4 e ID3 v1)
+//  Le, sem carregar o arquivo inteiro na memoria (MP3 e FLAC):
+//    - titulo, artista e album  (tags ID3 v2.2 / v2.3 / v2.4 e ID3 v1; FLAC: Vorbis comments)
 //    - duracao em segundos      (TLEN, cabecalho Xing/Info, VBRI ou calculo CBR)
 //    - posicao da capa embutida (frame APIC / PIC)
 //
@@ -33,6 +33,11 @@ struct Mp3Info
     std::string album;      // UTF-8
     uint32_t duration = 0;  // segundos (0 = desconhecida)
 
+    // So FLAC (STREAMINFO): para saltar por amostra e para o log.
+    bool flac = false;
+    uint32_t sampleRate = 0;
+    uint8_t bitsPerSample = 0;
+
     // Capa embutida. So a posicao e guardada: a imagem continua no arquivo
     // e e lida direto do SD na hora de desenhar (ver CoverDecoder).
     CoverFormat coverFormat = CoverFormat::None;
@@ -60,7 +65,7 @@ struct Mp3Info
     }
 };
 
-// Preenche out com os dados do MP3.
+// Preenche out com os dados do MP3 ou do FLAC (detectado pelo "fLaC" no inicio).
 // Retorna false se nao encontrar nenhum frame MPEG valido (arquivo invalido);
 // mesmo assim, as tags encontradas ficam em out.
 bool readMp3Info(ByteReader &reader, Mp3Info &out);

@@ -109,6 +109,8 @@ class Player
         bool audioLoaded = false;      // o backend esta com a musica atual aberta
         bool audioError = false;       // start() falhou: pular a musica no proximo update()
         size_t failStreak = 0;         // start() que falharam seguidos (para se nenhum abrir)
+        std::string queuedPath;        // gapless: o que foi passado ao backend em setNext()
+        bool handoff = false;          // o backend ja passou sozinho para queuedPath
         bool seekPending = false;      // posicao mudou e o audio ainda nao saltou
         uint32_t seekRequestedAt = 0;
 
@@ -126,6 +128,8 @@ class Player
         bool usesAudio() const { return audio && !currentPath.empty(); }
         void audioPlayFrom(uint32_t seconds);
         void audioHalt();
+        void audioStartLoaded();                 // Play na musica atual (ou aceita a troca gapless)
+        void queueNext();                        // avisa o backend da proxima musica (gapless)
 
         void notifyProgress() { view.progressChanged(elapsedSeconds, info.duration); }
         void notifyStatus() { view.statusChanged(playing); }

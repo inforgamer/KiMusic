@@ -1,7 +1,7 @@
 // =============================================================================
 //  system/AudioEngine.hpp  -  Decodificador MP3 + DAC PCM5102A (I2S)
 // -----------------------------------------------------------------------------
-//  Implementa AudioBackend com a biblioteca ESP8266Audio:
+//  Implementa AudioBackend com a biblioteca ESP8266Audio (MP3 e FLAC):
 //
 //    SD (arquivo) -> tarefa "sdread" -> anel na PSRAM -> decodificador MP3 (libmad)
 //                 -> KiAudioOutput: I2S 32 bits, volume em dB com rampa -> PCM5102A -> P2
@@ -30,7 +30,9 @@
 #include "core/AudioBackend.hpp"
 
 class AudioFileSourceFS;
+class AudioGenerator;
 class AudioGeneratorMP3;
+class KiFlac;
 class KiAudioOutput;
 
 class AudioEngine : public AudioBackend
@@ -50,6 +52,8 @@ class AudioEngine : public AudioBackend
         uint32_t position() const override;
         uint32_t underruns() const;        // vezes que o decodificador esperou o SD
         bool finished() const override { return isFinished; }
+        void setNext(const std::string &path, const Mp3Info &info) override;
+        bool takeAdvanced() override { bool a = advanced; advanced = false; return a; }
 
     private:
         enum class State : uint8_t { Idle, Playing, Paused };
@@ -59,7 +63,7 @@ class AudioEngine : public AudioBackend
 #else
         static constexpr uint32_t BUFFER_BYTES = 16 * 1024;
 #endif
-        static constexpr uint32_t TASK_STACK = 8 * 1024;   // o libmad usa bastante pilha
+        static constexpr uint32_t TASK_STACK = 12 * 1024;  // libmad e libFLAC usam bastante pilha
         static constexpr UBaseType_t TASK_PRIORITY = 5;   // decodificar vem antes de ler o SD
         static constexpr uint32_t READER_STACK = 4 * 1024;
         static constexpr UBaseType_t READER_PRIORITY = 4; // ambos acima do loop do Arduino (1, nucleo 1)
@@ -74,7 +78,13 @@ class AudioEngine : public AudioBackend
 
         KiAudioOutput *output = nullptr;
         AudioGeneratorMP3 *mp3 = nullptr;
+        KiFlac *flac = nullptr;
+        AudioGenerator *gen = nullptr;     // mp3 ou flac (o da musica atual)
         AudioFileSourceFS *file = nullptr;
+        AudioFileSourceFS *nextFile = nullptr;   // proxima faixa, ja aberta (gapless)
+        std::string nextPath;
+        bool nextFlac = false;
+        volatile bool advanced = false;    // passou sozinho para a proxima (takeAdvanced)
 
         bool decoderOpen = false;          // mp3->begin() foi chamado e ainda nao teve stop()
         volatile State state = State::Idle;
@@ -86,7 +96,10 @@ class AudioEngine : public AudioBackend
         void taskLoop();
 
         void closeLocked();                // fecha decodificador e arquivo (com o mutex)
-        void fadeOutLocked();              // fade-out e espera o DMA tocar o silencio (com o mutex)
+        void fadeOutLocked();
+        bool handoffLocked();              // fim do arquivo: segue no proximo sem silencio
+        AudioFileSourceFS *openAt(const std::string &path, uint32_t offset);   // nullptr se falhar
+        static void closeFile(AudioFileSourceFS *&f);              // fade-out e espera o DMA tocar o silencio (com o mutex)
 };
 
 #endif

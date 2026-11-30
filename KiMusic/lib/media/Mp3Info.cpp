@@ -9,6 +9,7 @@
 #include "Mp3Info.hpp"
 #include "UnsyncReader.hpp"
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -381,9 +382,130 @@ bool findFirstFrame(ByteReader &r, uint32_t start, uint32_t &framePos, FrameHead
 
 } // namespace
 
+// -----------------------------------------------------------------------------
+//  FLAC: "fLaC" + blocos de metadados (cabecalho de 4 bytes: ultimo/tipo/tamanho)
+//    0 STREAMINFO (taxa, bits, total de amostras), 4 VORBIS_COMMENT (TITLE=...,
+//    little-endian), 6 PICTURE (big-endian; prefere a capa frontal, tipo 3)
+// -----------------------------------------------------------------------------
+namespace {
+
+uint32_t le32(const uint8_t *b)
+{
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+}
+
+bool keyIs(const std::string &field, const char *key)
+{
+    size_t n = strlen(key);
+    if (field.size() <= n || field[n] != '=') return false;
+    for (size_t i = 0; i < n; i++) {
+        if (toupper((unsigned char)field[i]) != key[i]) return false;
+    }
+    return true;
+}
+
+void readVorbisComments(ByteReader &r, uint32_t pos, uint32_t end, Mp3Info &out)
+{
+    uint8_t b[4];
+    if (!r.readAt(pos, b, 4)) return;
+    pos += 4 + le32(b);                            // fabricante
+    if (pos + 4 > end || !r.readAt(pos, b, 4)) return;
+    uint32_t count = le32(b);
+    pos += 4;
+    for (uint32_t i = 0; i < count && pos + 4 <= end; i++) {
+        if (!r.readAt(pos, b, 4)) return;
+        uint32_t len = le32(b);
+        pos += 4;
+        if (len > end - pos) return;
+        if (len <= MAX_TEXT_FRAME) {
+            uint8_t text[MAX_TEXT_FRAME];
+            if (!r.readAt(pos, text, len)) return;
+            std::string field((const char *)text, len);
+            std::string value = field.substr(field.find('=') + 1);
+            trim(value);
+            if (keyIs(field, "TITLE") && out.title.empty()) out.title = value;
+            else if (keyIs(field, "ARTIST") && out.artist.empty()) out.artist = value;
+            else if (keyIs(field, "ALBUM") && out.album.empty()) out.album = value;
+        }
+        pos += len;
+    }
+}
+
+void readFlacPicture(ByteReader &r, uint32_t pos, uint32_t end, Mp3Info &out, bool &haveFront)
+{
+    uint8_t b[8];
+    if (!r.readAt(pos, b, 8)) return;
+    bool front = be32(b) == 3;
+    uint32_t p = pos + 8 + be32(b + 4);            // tipo, MIME
+    if (p + 4 > end || !r.readAt(p, b, 4)) return;
+    p += 4 + be32(b);                              // descricao
+    p += 16;                                       // largura, altura, profundidade, cores
+    if (p + 4 > end || !r.readAt(p, b, 4)) return;
+    uint32_t size = be32(b);
+    p += 4;
+    if (size > end - p || size < 4) return;
+    if (out.coverFormat != CoverFormat::None && (haveFront || !front)) return;
+
+    uint8_t m[4];
+    if (!r.readAt(p, m, 4)) return;
+    if (m[0] == 0xFF && m[1] == 0xD8) out.coverFormat = CoverFormat::Jpeg;
+    else if (m[0] == 0x89 && m[1] == 'P' && m[2] == 'N' && m[3] == 'G') out.coverFormat = CoverFormat::Png;
+    else out.coverFormat = CoverFormat::Other;
+    out.coverOffset = p;
+    out.coverSize = size;
+    haveFront = front;
+}
+
+bool readFlacInfo(ByteReader &r, uint32_t start, Mp3Info &out)
+{
+    out.flac = true;
+    bool haveFront = false;
+    bool streamInfo = false;
+    uint32_t pos = start + 4;
+    for (bool last = false; !last;) {
+        uint8_t h[4];
+        if (!r.readAt(pos, h, 4)) return false;
+        last = h[0] & 0x80;
+        uint8_t type = h[0] & 0x7F;
+        uint32_t len = ((uint32_t)h[1] << 16) | ((uint32_t)h[2] << 8) | h[3];
+        pos += 4;
+        uint32_t end = pos + len;
+        if (end > r.size()) return false;
+        if (type == 0 && len >= 18) {
+            uint8_t s[18];
+            if (!r.readAt(pos, s, 18)) return false;
+            out.sampleRate = ((uint32_t)s[10] << 12) | ((uint32_t)s[11] << 4) | (s[12] >> 4);
+            out.bitsPerSample = (uint8_t)((((s[12] & 1) << 4) | (s[13] >> 4)) + 1);
+            uint64_t total = ((uint64_t)(s[13] & 0x0F) << 32) | be32(s + 14);
+            if (out.sampleRate) out.duration = (uint32_t)((total + out.sampleRate / 2) / out.sampleRate);
+            streamInfo = out.sampleRate > 0;
+        } else if (type == 4) {
+            readVorbisComments(r, pos, end, out);
+        } else if (type == 6) {
+            readFlacPicture(r, pos, end, out, haveFront);
+        }
+        pos = end;
+    }
+    out.audioOffset = 0;   // o decodificador de FLAC precisa ler os metadados (salta por amostra)
+    out.audioBytes = r.size();
+    return streamInfo;
+}
+
+} // namespace
+
 bool readMp3Info(ByteReader &reader, Mp3Info &out)
 {
     out = Mp3Info();
+
+    // FLAC (com ou sem tag ID3 na frente)?
+    uint8_t magic[10];
+    uint32_t flacAt = 0;
+    if (reader.readAt(0, magic, 10) && !memcmp(magic, "ID3", 3)) {
+        flacAt = 10 + syncsafe(magic + 6);
+    }
+    if (reader.readAt(flacAt, magic, 4) && !memcmp(magic, "fLaC", 4)) {
+        return readFlacInfo(reader, flacAt, out);
+    }
 
     uint32_t tlenMs = 0;
     uint32_t audioStart = readId3v2(reader, out, tlenMs);

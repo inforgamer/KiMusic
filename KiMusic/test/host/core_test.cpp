@@ -110,6 +110,12 @@ class FakeAudio : public AudioBackend
         void setVolume(int v) override { volume = v; }
         uint32_t position() const override { return pos; }
         bool finished() const override { return done; }
+
+        std::string next;
+        int setNexts = 0;
+        bool advanced = false;
+        void setNext(const std::string &p, const Mp3Info &) override { next = p; setNexts++; }
+        bool takeAdvanced() override { bool a = advanced; advanced = false; return a; }
 };
 
 // ---------- Catalogo falso: todas as musicas + playlists ----------
@@ -384,6 +390,35 @@ static void testAudioPlayback()
     CHECK_EQ(p.trackIndex(), (size_t)1);
     CHECK_EQ(audio.path, std::string("/music/Faixa 2.mp3"));
     CHECK_EQ(audio.starts, 2);
+}
+
+static void testAudioGapless()
+{
+    std::printf("Audio: gapless (backend troca sozinho; o Player so atualiza)\n");
+    FakeSource src({100, 100}, "Faixa ", true);
+    FakeView view;
+    FakeAudio audio;
+    Player p(view);
+    p.setAudio(&audio);
+    uint32_t now = 0;
+    p.begin(src, now);
+    p.togglePlay();
+    run(p, now, 100);
+    CHECK_EQ(audio.next, std::string("/music/Faixa 2.mp3"));   // ja pediu a proxima
+    int asked = audio.setNexts;
+    run(p, now, 100);
+    CHECK_EQ(audio.setNexts, asked);                            // uma vez so
+
+    audio.advanced = true;                                      // backend passou para a 2
+    audio.pos = 0;
+    run(p, now, 100);
+    CHECK_EQ(p.trackIndex(), (size_t)1);
+    CHECK_EQ(audio.starts, 1);                                  // nao reabriu o audio
+    CHECK_EQ(audio.setNexts, asked);                            // ultima da lista: nada na fila
+
+    p.setRepeat(RepeatMode::One);                               // Repetir uma: a mesma
+    run(p, now, 100);
+    CHECK_EQ(audio.next, std::string("/music/Faixa 2.mp3"));
 }
 
 static void testAudioSeek()
@@ -1038,6 +1073,7 @@ int main()
     testRepeatModes();
     testInvalidTrack();
     testAudioPlayback();
+    testAudioGapless();
     testAudioSeek();
     testAudioError();
     testAudioAllFail();

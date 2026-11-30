@@ -1,7 +1,7 @@
 // =============================================================================
 //  storage/TrackList.hpp  -  Lista de musicas do cartao SD
 // -----------------------------------------------------------------------------
-//  Implementa TrackSource sobre uma lista de caminhos de MP3. A mesma classe
+//  Implementa TrackSource sobre uma lista de caminhos de MP3/FLAC. A mesma classe
 //  serve para "todas as musicas" (scanFolder) e para uma playlist .m3u
 //  (setPaths, ver SdCatalog).
 //
@@ -27,7 +27,7 @@ class TrackList : public TrackSource
 
         TrackList(fs::FS &fs, const char *coverFolder);
 
-        // Lista os .mp3 da pasta e das subpastas (ordem alfabetica, sem diferenciar maiusculas).
+        // Lista os .mp3 e .flac da pasta e das subpastas (ordem alfabetica, sem diferenciar maiusculas).
         size_t scanFolder(const char *folder);
 
         // Substitui a lista (playlist). Os caminhos devem ser absolutos.

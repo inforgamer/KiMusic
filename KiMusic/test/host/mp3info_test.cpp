@@ -114,8 +114,47 @@ static void testInvalid()
     CHECK_EQ(info.duration, 0u);
 }
 
+static void testFlac()
+{
+    std::printf("FLAC (STREAMINFO + Vorbis + PICTURE)\n");
+    MemoryReader r;
+    auto &d = r.data;
+    auto be = [&d](uint32_t v) { for (int s = 24; s >= 0; s -= 8) d.push_back((uint8_t)(v >> s)); };
+    auto le = [&d](uint32_t v) { for (int s = 0; s <= 24; s += 8) d.push_back((uint8_t)(v >> s)); };
+    auto str = [&d](const char *t) { d.insert(d.end(), t, t + std::strlen(t)); };
+
+    str("fLaC");
+    d.insert(d.end(), {0x00, 0, 0, 34});                       // STREAMINFO
+    d.insert(d.end(), 10, 0);
+    d.insert(d.end(), {0x0A, 0xC4, 0x42, 0xF0});               // 44100 Hz, 2 canais, 16 bits
+    be(44100 * 10);                                            // 10 s
+    d.insert(d.end(), 16, 0);                                  // MD5
+    d.insert(d.end(), {0x04, 0, 0, 4 + 1 + 4 + 4 + 11 + 4 + 12});   // VORBIS_COMMENT
+    le(1); str("x"); le(2);
+    le(11); str("title=Faixa");
+    le(12); str("ARTIST=Banda");
+    d.insert(d.end(), {0x86, 0, 0, 4 + 4 + 10 + 4 + 16 + 4 + 4});   // PICTURE (ultimo)
+    be(3); be(10); str("image/jpeg"); be(0); d.insert(d.end(), 16, 0); be(4);
+    uint32_t cover = (uint32_t)d.size();
+    d.insert(d.end(), {0xFF, 0xD8, 0xFF, 0xE0});
+    d.insert(d.end(), 100, 0);                                 // "audio"
+
+    Mp3Info info;
+    CHECK_EQ(readMp3Info(r, info), true);
+    CHECK_EQ(info.flac, true);
+    CHECK_EQ(info.sampleRate, 44100u);
+    CHECK_EQ((int)info.bitsPerSample, 16);
+    CHECK_EQ(info.duration, 10u);
+    CHECK_EQ(info.title, std::string("Faixa"));
+    CHECK_EQ(info.artist, std::string("Banda"));
+    CHECK_EQ(info.coverFormat == CoverFormat::Jpeg, true);
+    CHECK_EQ(info.coverOffset, cover);
+    CHECK_EQ(info.coverSize, 4u);
+}
+
 int main(int argc, char **argv)
 {
+    testFlac();
     testId3v23Utf16AndCbr();
     testXing();
     testTlenAndV24();

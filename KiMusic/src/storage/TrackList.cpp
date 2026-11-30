@@ -11,11 +11,12 @@
 
 namespace {
 
-bool isMp3(const String &fileName)
+bool isAudio(const String &fileName)
 {
     String lower = fileName;
     lower.toLowerCase();
-    return lower.endsWith(".mp3") && !lower.startsWith(".");   // ignora "._arquivo" do macOS
+    return (lower.endsWith(".mp3") || lower.endsWith(".flac")) &&
+           !lower.startsWith(".");   // ignora "._arquivo" do macOS
 }
 
 } // namespace
@@ -78,7 +79,7 @@ size_t TrackList::scanDir(const String &dirPath, int depth)
         }
         if (isDir) {
             if (depth < MAX_DEPTH) subdirs.push_back(dirPath + "/" + fileName);
-        } else if (isMp3(fileName)) {
+        } else if (isAudio(fileName)) {
             found++;
             if (paths.size() < MAX_TRACKS) {
                 paths.push_back(dirPath + "/" + fileName);

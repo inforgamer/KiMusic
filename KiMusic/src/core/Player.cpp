@@ -144,10 +144,17 @@ void Player::update(uint32_t nowMs)
         if (!audioLoaded || seekPending) {
             return;
         }
+        if (audio->takeAdvanced()) {    // o backend ja esta tocando a proxima (sem silencio)
+            handoff = true;
+            finishTrack();
+            handoff = false;
+            return;
+        }
         if (audio->finished()) {
             finishTrack();
             return;
         }
+        queueNext();
         uint32_t pos = audio->position();
         if (pos > info.duration && info.duration > 0) pos = info.duration;
         if (pos != elapsedSeconds) {
@@ -220,7 +227,7 @@ void Player::loadAt(size_t orderPosition)
     notifyProgress();
 
     if (playing) {
-        audioPlayFrom(0);
+        audioStartLoaded();
     } else {
         audioHalt();
     }
@@ -233,7 +240,7 @@ void Player::restartTrack()
     seekPending = false;
     notifyProgress();
     if (playing) {
-        audioPlayFrom(0);
+        audioStartLoaded();
     } else {
         audioHalt();
     }
@@ -296,8 +303,44 @@ void Player::togglePlay()
 //  Audio
 // -----------------------------------------------------------------------------
 
+void Player::audioStartLoaded()
+{
+    if (handoff && usesAudio() && currentPath == queuedPath) {
+        audioLoaded = true;   // ja esta tocando: so a tela e o tempo mudam
+        audioError = false;
+        queuedPath.clear();
+        return;
+    }
+    audioPlayFrom(0);
+}
+
+// A musica que toca depois desta se nada for apertado (mesma regra de finishTrack).
+// Fim da lista embaralhada: a nova ordem so e sorteada no fim, entao nao ha gapless.
+void Player::queueNext()
+{
+    size_t next = order.size();   // nenhuma
+    if (repeatMode == RepeatMode::One) {
+        next = position;
+    } else if (position + 1 < order.size()) {
+        next = position + 1;
+    } else if (repeatMode == RepeatMode::All && shuffleMode == ShuffleMode::Off) {
+        next = 0;
+    }
+    std::string path = next < order.size() ? source->path(order[next]) : std::string();
+    if (path == queuedPath) {
+        return;
+    }
+    queuedPath = path;
+    Mp3Info nextInfo;
+    if (!path.empty()) {
+        source->load(order[next], nextInfo);
+    }
+    audio->setNext(path, nextInfo);
+}
+
 void Player::audioPlayFrom(uint32_t seconds)
 {
+    queuedPath.clear();   // o backend esquece a proxima a cada start()/stop()
     if (!usesAudio()) {
         audioLoaded = false;
         return;
@@ -309,6 +352,7 @@ void Player::audioPlayFrom(uint32_t seconds)
 
 void Player::audioHalt()
 {
+    queuedPath.clear();
     if (audio) {
         audio->stop();
     }

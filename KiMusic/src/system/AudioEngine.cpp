@@ -5,6 +5,7 @@
 
 #include <AudioFileSourceFS.h>
 #include <AudioGeneratorMP3.h>
+#include <AudioGeneratorFLAC.h>
 #include <AudioOutput.h>
 #include <driver/i2s.h>
 
@@ -85,7 +86,7 @@ class KiAudioOutput : public AudioOutput
                 i2s_set_pin(PORT, &pins);
                 installed = true;
             }
-            i2s_zero_dma_buffer(PORT);
+            if (!keepDma) i2s_zero_dma_buffer(PORT);
             return true;   // taxa: a da instalacao ou a ultima de SetRate
         }
 
@@ -118,9 +119,12 @@ class KiAudioOutput : public AudioOutput
 
         bool stop() override
         {
-            if (installed) i2s_zero_dma_buffer(PORT);
+            if (installed && !keepDma) i2s_zero_dma_buffer(PORT);
             return true;
         }
+
+        // Troca de faixa sem silencio: o fim da anterior continua no DMA.
+        bool keepDma = false;
 
         uint32_t rate() const { return hertz; }
 
@@ -166,15 +170,50 @@ class RingSource : public AudioFileSource
 
         void setMemory(uint8_t *mem, uint32_t bytes) { buf = mem; size = bytes; }
 
-        // Passa a ler 'f' (ja aberto e posicionado). nullptr = solta o arquivo.
+        // Passa a ler 'f' (ja aberto e posicionado). nullptr = solta o arquivo (e o proximo).
         void attach(AudioFileSource *f)
         {
             xSemaphoreTake(io, portMAX_DELAY);
             src = f;
+            nextSrc = nullptr;
+            boundary = NONE;
             base = f ? f->getPos() : 0;
+            curSize = f ? f->getSize() : 0;
             head = tail = 0;
             eof = false;
             refilling = true;
+            xSemaphoreGive(io);
+        }
+
+        // Gapless: quando 'f' (ja posicionado) chegar, o anel continua nele logo
+        // depois do fim do atual; o decodificador ve o fim no ponto da emenda.
+        void queue(AudioFileSource *f)
+        {
+            xSemaphoreTake(io, portMAX_DELAY);
+            nextSrc = f;
+            xSemaphoreGive(io);
+        }
+
+        // Desiste do proximo. false se a leitura ja passou para ele (nao da para tirar).
+        bool unqueue()
+        {
+            xSemaphoreTake(io, portMAX_DELAY);
+            bool ok = boundary == NONE;
+            if (ok) nextSrc = nullptr;
+            xSemaphoreGive(io);
+            return ok;
+        }
+
+        bool spliced() const { return boundary != NONE; }
+
+        // O decodificador terminou o atual: o anel passa a ser o proximo arquivo.
+        void advance()
+        {
+            xSemaphoreTake(io, portMAX_DELAY);
+            tail = boundary;           // o que o decodificador anterior nao leu fica para tras
+            base = nextBase - boundary;
+            curSize = src ? src->getSize() : 0;
+            boundary = NONE;
             xSemaphoreGive(io);
         }
 
@@ -188,6 +227,14 @@ class RingSource : public AudioFileSource
             if (src && !eof) {
                 if (used < size / 2) refilling = true;
                 if (size - used < chunk) refilling = false;
+            }
+            if (src && eof && nextSrc && boundary == NONE) {   // emenda o proximo arquivo
+                boundary = head;
+                src = nextSrc;
+                nextSrc = nullptr;
+                nextBase = src->getPos();
+                eof = false;
+                refilling = true;
             }
             if (src && !eof && refilling) {
                 uint32_t at = head % size;
@@ -207,9 +254,11 @@ class RingSource : public AudioFileSource
             bool counted = false;
             uint32_t waitedSince = 0;
             while (got < len) {
-                uint32_t avail = head - tail;
+                uint32_t end = boundary != NONE ? boundary : head;
+                uint32_t avail = end - tail;
                 if (avail == 0) {
-                    if (eof || !src) break;
+                    if (boundary != NONE || !src) break;   // fim deste arquivo (emenda) ou sem arquivo
+                    if (eof && !nextSrc) break;            // fim (com proximo na fila: espera a emenda)
                     if (!counted) {
                         counted = true;
                         waitedSince = millis();
@@ -234,7 +283,7 @@ class RingSource : public AudioFileSource
 
         bool seek(int32_t pos, int dir) override   // so SEEK_SET (o FLAC usa)
         {
-            if (dir != SEEK_SET || !src) return false;
+            if (dir != SEEK_SET || !src || boundary != NONE) return false;
             xSemaphoreTake(io, portMAX_DELAY);
             bool ok = src->seek(pos, SEEK_SET);
             base = src->getPos();
@@ -247,15 +296,20 @@ class RingSource : public AudioFileSource
 
         bool isOpen() override { return src != nullptr; }
         bool close() override { return true; }   // o AudioEngine fecha o arquivo
-        uint32_t getSize() override { return src ? src->getSize() : 0; }
+        uint32_t getSize() override { return curSize; }
         uint32_t getPos() override { return base + tail; }
 
     private:
         static constexpr uint32_t READ_CHUNK = 32 * 1024;
         static constexpr uint32_t READ_TIMEOUT_MS = 2000;
+        static constexpr uint32_t NONE = 0xFFFFFFFF;
 
         SemaphoreHandle_t io = xSemaphoreCreateMutex();
         AudioFileSource *volatile src = nullptr;
+        AudioFileSource *volatile nextSrc = nullptr;
+        volatile uint32_t boundary = NONE;   // head onde o proximo arquivo comeca
+        uint32_t nextBase = 0;
+        uint32_t curSize = 0;                // tamanho do arquivo que o decodificador le
         uint8_t *buf = nullptr;
         uint32_t size = 0;
         uint32_t base = 0;                 // posicao no arquivo do byte tail = 0
@@ -266,6 +320,13 @@ class RingSource : public AudioFileSource
 };
 
 static RingSource ring;
+
+// FLAC com salto por amostra (a biblioteca nao expoe; 'flac' e protegido).
+class KiFlac : public AudioGeneratorFLAC
+{
+    public:
+        bool seekSample(uint64_t sample) { return flac && FLAC__stream_decoder_seek_absolute(flac, sample); }
+};
 
 // Memoria do decodificador e do buffer alocada uma vez (sem fragmentar a RAM).
 static uint8_t mp3Memory[AudioGeneratorMP3::preAllocSize()];
@@ -293,6 +354,7 @@ void AudioEngine::begin()
     output->mute(true);   // DAC mudo ate o primeiro buffer de som (holdMute em start)
     output->SetGain(0.0f);
     mp3 = new AudioGeneratorMP3(mp3Memory, sizeof(mp3Memory));
+    flac = new KiFlac();
 
     lock = xSemaphoreCreateMutex();
     xTaskCreatePinnedToCore(taskEntry, "audio", TASK_STACK, this, TASK_PRIORITY, &task, TASK_CORE);
@@ -329,10 +391,12 @@ void AudioEngine::taskLoop()
         bool busy = false;
 
         xSemaphoreTake(lock, portMAX_DELAY);
-        if (state == State::Playing && mp3->isRunning()) {
-            if (!mp3->loop()) {            // fim do arquivo (ou erro de leitura)
-                closeLocked();
-                isFinished = true;
+        if (state == State::Playing && gen->isRunning()) {
+            if (!gen->loop()) {            // fim do arquivo (ou erro de leitura)
+                if (!(nextFile && ring.spliced() && handoffLocked())) {
+                    closeLocked();
+                    isFinished = true;
+                }
             }
             busy = true;
         }
@@ -354,19 +418,25 @@ bool AudioEngine::start(const std::string &path, const Mp3Info &info, uint32_t s
     closeLocked();
     isFinished = false;
 
-    file = new AudioFileSourceFS(fs);
-    bool ok = file->open(path.c_str());
-    if (ok) {
-        // Salta direto para o byte correspondente ao segundo pedido.
-        ok = file->seek((int32_t)info.offsetForSecond(startSeconds), SEEK_SET);
-    }
-    ok = ok && bufferMemory;   // sem buffer (PSRAM cheia) nao toca
+    // MP3: salta direto para o byte do segundo pedido. FLAC: comeca do inicio
+    // (o decodificador precisa dos metadados) e salta por amostra depois.
+    file = openAt(path, info.flac ? 0 : info.offsetForSecond(startSeconds));
+    bool ok = file && bufferMemory;   // sem buffer (PSRAM cheia) nao toca
     if (ok) {
         ring.attach(file);
         output->samples = 0;
         startOffsetSeconds = startSeconds;
-        ok = mp3->begin(&ring, output);
+        gen = info.flac ? (AudioGenerator *)flac : (AudioGenerator *)mp3;
+        ok = gen->begin(&ring, output);
         decoderOpen = true;   // mesmo se falhar, stop() precisa limpar o que o begin() abriu
+        if (ok && info.flac && startSeconds > 0 &&
+            !flac->seekSample((uint64_t)startSeconds * info.sampleRate)) {
+            startOffsetSeconds = 0;   // sem salto: toca do inicio
+        }
+        if (ok && info.flac) {
+            Serial.printf("Audio: FLAC %u Hz, %u bits (sai em 16 bits)\r\n",
+                          (unsigned)info.sampleRate, (unsigned)info.bitsPerSample);
+        }
     }
 
     if (ok) {
@@ -432,15 +502,13 @@ void AudioEngine::fadeOutLocked()
 void AudioEngine::closeLocked()
 {
     if (decoderOpen) {
-        mp3->stop();          // libera o libmad e zera o DMA (KiAudioOutput::stop)
+        gen->stop();          // libera o decodificador e zera o DMA (KiAudioOutput::stop)
         decoderOpen = false;
     }
-    ring.attach(nullptr);   // a tarefa de leitura solta o arquivo antes de fechar
-    if (file) {
-        file->close();
-        delete file;
-        file = nullptr;
-    }
+    ring.attach(nullptr);   // a tarefa de leitura solta os arquivos antes de fechar
+    closeFile(file);
+    closeFile(nextFile);
+    nextPath.clear();
     state = State::Idle;
     output->mute(true);
 }
@@ -463,6 +531,67 @@ void AudioEngine::setVolume(int volume)
     xSemaphoreTake(lock, portMAX_DELAY);
     output->SetGain(gain);
     xSemaphoreGive(lock);
+}
+
+AudioFileSourceFS *AudioEngine::openAt(const std::string &path, uint32_t offset)
+{
+    AudioFileSourceFS *f = new AudioFileSourceFS(fs);
+    if (f->open(path.c_str()) && f->seek((int32_t)offset, SEEK_SET)) {
+        return f;
+    }
+    closeFile(f);
+    return nullptr;
+}
+
+void AudioEngine::closeFile(AudioFileSourceFS *&f)
+{
+    if (f) {
+        f->close();
+        delete f;
+        f = nullptr;
+    }
+}
+
+// Proxima faixa (gapless): abre ja e deixa na fila do anel. "" = nenhuma.
+void AudioEngine::setNext(const std::string &path, const Mp3Info &info)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    if (path != nextPath && (!nextFile || ring.unqueue())) {
+        closeFile(nextFile);
+        nextPath.clear();
+        if (!path.empty() && state != State::Idle) {
+            nextFile = openAt(path, info.flac ? 0 : info.offsetForSecond(0));
+            if (nextFile) {
+                nextPath = path;
+                nextFlac = info.flac;
+                ring.queue(nextFile);
+            }
+        }
+    }
+    xSemaphoreGive(lock);
+}
+
+// Fim do arquivo com o proximo ja emendado no anel: troca de decodificador sem
+// fade, sem mudo e sem zerar o DMA (o fim da faixa anterior ainda esta tocando).
+bool AudioEngine::handoffLocked()
+{
+    output->keepDma = true;
+    gen->stop();
+    ring.advance();
+    closeFile(file);
+    file = nextFile;
+    nextFile = nullptr;
+    nextPath.clear();
+    gen = nextFlac ? (AudioGenerator *)flac : (AudioGenerator *)mp3;
+    bool ok = gen->begin(&ring, output);
+    output->keepDma = false;
+    if (!ok) {
+        return false;   // o chamador fecha e avisa o fim
+    }
+    output->samples = 0;
+    startOffsetSeconds = 0;
+    advanced = true;
+    return true;
 }
 
 uint32_t AudioEngine::position() const
