@@ -15,14 +15,18 @@
 //  O decodificador entrega 16 bits. Aqui a amostra e multiplicada pelo ganho em
 //  ponto flutuante e sai em 32 bits: atenuar nao joga fora bits (a -40 dB o
 //  PCM5102A ainda recebe os 16 bits inteiros, so deslocados para baixo).
-//  Toda mudanca de ganho anda em rampa de RAMP_MS (sem degrau audivel).
+//  Toda mudanca de ganho anda em rampa de RAMP_MS (sem degrau audivel); a mesma
+//  rampa faz o fade de play/pause, troca de faixa e desligar (setOpen).
+//  XSMT (mudo do DAC): holdMute() deixa mudo ate o DMA encher de som novo.
 //  O driver fica instalado entre musicas; stop() so zera o DMA.
 class KiAudioOutput : public AudioOutput
 {
     public:
-        static constexpr float RAMP_MS = 10.0f;
+        static constexpr float RAMP_MS = 8.0f;
+        static constexpr int DMA_BUFS = 16, DMA_LEN = 128;   // 2048 quadros = ~46 ms a 44,1 kHz
 
-        KiAudioOutput(uint8_t bck, uint8_t lrck, uint8_t dout) : bck(bck), lrck(lrck), dout(dout)
+        KiAudioOutput(uint8_t bck, uint8_t lrck, uint8_t dout, uint8_t mutePin)
+            : bck(bck), lrck(lrck), dout(dout), mutePin(mutePin)
         {
             hertz = 44100;
             bps = 16;
@@ -57,8 +61,8 @@ class KiAudioOutput : public AudioOutput
                 cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
                 cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
                 cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
-                cfg.dma_buf_count = 16;
-                cfg.dma_buf_len = 128;
+                cfg.dma_buf_count = DMA_BUFS;
+                cfg.dma_buf_len = DMA_LEN;
                 cfg.use_apll = true;
                 cfg.tx_desc_auto_clear = true;   // silencio se o DMA esvaziar
                 i2s_pin_config_t pins = {};
@@ -81,10 +85,11 @@ class KiAudioOutput : public AudioOutput
         {
             MakeSampleStereo16(sample);
             float g = gain;
-            if (g != target) {   // rampa: alcanca o alvo em RAMP_MS
+            float tgt = open ? target : 0.0f;
+            if (g != tgt) {   // rampa: alcanca o alvo em RAMP_MS
                 float step = 65536.0f * 1000.0f / (RAMP_MS * hertz);
-                float diff = target - g;
-                g = (diff > step) ? g + step : (diff < -step) ? g - step : target;
+                float diff = tgt - g;
+                g = (diff > step) ? g + step : (diff < -step) ? g - step : tgt;
             }
             int32_t frame[2] = {
                 (int32_t)(sample[RIGHTCHANNEL] * g),   // RIGHT_LEFT: direito no 1o slot (como a biblioteca)
@@ -97,6 +102,9 @@ class KiAudioOutput : public AudioOutput
             }
             gain = g;
             samples++;
+            if (unmuteIn && --unmuteIn == 0) {
+                digitalWrite(mutePin, HIGH);   // DMA cheio de som novo: tira o mudo
+            }
             return true;
         }
 
@@ -108,10 +116,30 @@ class KiAudioOutput : public AudioOutput
 
         uint32_t rate() const { return hertz; }
 
+        // Fade: false = rampa ate o silencio; true = rampa ate o volume.
+        void setOpen(bool o) { open = o; }
+        bool silent() const { return !open && gain == 0.0f; }
+
+        // Tempo para o que ja esta no DMA tocar (ms).
+        uint32_t dmaMs() const { return 1000u * DMA_BUFS * DMA_LEN / (hertz ? hertz : 44100) + 1; }
+
+        void mute(bool on)
+        {
+            unmuteIn = 0;
+            digitalWrite(mutePin, on ? LOW : HIGH);
+        }
+        void holdMute()   // mudo agora; som de novo quando o DMA estiver cheio
+        {
+            digitalWrite(mutePin, LOW);
+            unmuteIn = DMA_BUFS * DMA_LEN;
+        }
+
     private:
         static constexpr i2s_port_t PORT = I2S_NUM_0;
-        uint8_t bck, lrck, dout;
+        uint8_t bck, lrck, dout, mutePin;
         bool installed = false;
+        volatile bool open = false;
+        volatile uint32_t unmuteIn = 0;   // amostras ate tirar o mudo (0 = nada pendente)
         float gain = 0.0f;              // ganho aplicado agora (x 65536), so a tarefa de audio mexe
         volatile float target = 0.0f;   // ganho pedido (x 65536)
 };
@@ -137,9 +165,8 @@ void AudioEngine::begin()
 #endif
 
     pinMode(pinMute, OUTPUT);
-    mute(true);
-
-    output = new KiAudioOutput(pinBck, pinLrck, pinDout);
+    output = new KiAudioOutput(pinBck, pinLrck, pinDout, pinMute);
+    output->mute(true);   // DAC mudo ate o primeiro buffer de som (holdMute em start)
     output->SetGain(0.0f);
     mp3 = new AudioGeneratorMP3(mp3Memory, sizeof(mp3Memory));
 
@@ -184,6 +211,7 @@ void AudioEngine::taskLoop()
 bool AudioEngine::start(const std::string &path, const Mp3Info &info, uint32_t startSeconds)
 {
     xSemaphoreTake(lock, portMAX_DELAY);
+    fadeOutLocked();
     closeLocked();
     isFinished = false;
 
@@ -204,7 +232,8 @@ bool AudioEngine::start(const std::string &path, const Mp3Info &info, uint32_t s
 
     if (ok) {
         state = State::Playing;
-        mute(false);
+        output->holdMute();
+        output->setOpen(true);   // fade-in a partir do silencio
     } else {
         Serial.printf("Audio: nao foi possivel tocar %s\r\n", path.c_str());
         closeLocked();
@@ -217,9 +246,9 @@ void AudioEngine::pause()
 {
     xSemaphoreTake(lock, portMAX_DELAY);
     if (state == State::Playing) {
+        fadeOutLocked();
         state = State::Paused;
-        mute(true);
-        i2s_zero_dma_buffer(I2S_NUM_0);   // nao repete o ultimo pedaco
+        output->mute(true);
     }
     xSemaphoreGive(lock);
 }
@@ -228,8 +257,9 @@ void AudioEngine::resume()
 {
     xSemaphoreTake(lock, portMAX_DELAY);
     if (state == State::Paused) {
+        output->mute(false);     // o DMA so tem silencio (fade-out do pause)
+        output->setOpen(true);   // fade-in
         state = State::Playing;
-        mute(false);
     }
     xSemaphoreGive(lock);
 }
@@ -237,9 +267,27 @@ void AudioEngine::resume()
 void AudioEngine::stop()
 {
     xSemaphoreTake(lock, portMAX_DELAY);
+    fadeOutLocked();
     closeLocked();
     isFinished = false;
     xSemaphoreGive(lock);
+}
+
+// Fade-out tocando: solta o mutex para a tarefa de audio continuar enviando
+// amostras ate o ganho chegar a zero e o DMA tocar o silencio (~55 ms no total).
+void AudioEngine::fadeOutLocked()
+{
+    output->setOpen(false);
+    if (state != State::Playing) {
+        return;
+    }
+    xSemaphoreGive(lock);
+    uint32_t since = millis();
+    while (!output->silent() && millis() - since < 50) {
+        vTaskDelay(1);
+    }
+    vTaskDelay(pdMS_TO_TICKS(output->dmaMs()));
+    xSemaphoreTake(lock, portMAX_DELAY);
 }
 
 void AudioEngine::closeLocked()
@@ -256,7 +304,7 @@ void AudioEngine::closeLocked()
         file = nullptr;
     }
     state = State::Idle;
-    mute(true);
+    output->mute(true);
 }
 
 void AudioEngine::setVolume(int volume)
@@ -286,9 +334,4 @@ uint32_t AudioEngine::position() const
         return startOffsetSeconds;
     }
     return startOffsetSeconds + output->samples / rate;
-}
-
-void AudioEngine::mute(bool silent)
-{
-    digitalWrite(pinMute, silent ? LOW : HIGH);
 }

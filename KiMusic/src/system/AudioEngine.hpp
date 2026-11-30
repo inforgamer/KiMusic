@@ -13,7 +13,8 @@
 //    do loop e a tarefa so decodifica entre eles.
 //  - O buffer de 16 KB (~0,4 s a 320 kbps) cobre as pausas do SD, que divide
 //    o barramento SPI com o display.
-//  - O pino XSMT do PCM5102A silencia o DAC em pause/stop (sem estalo).
+//  - Sem estalo: fade de 8 ms em play/pause/troca de faixa/stop e o pino XSMT
+//    do PCM5102A mudo ate o DMA encher de som novo (boot e cada musica).
 //  - Tempo tocado = amostras enviadas ao DAC / taxa de amostragem.
 // =============================================================================
 #ifndef SYSTEM_AUDIOENGINE_HPP
@@ -81,7 +82,7 @@ class AudioEngine : public AudioBackend
         void taskLoop();
 
         void closeLocked();                // fecha decodificador e arquivo (com o mutex)
-        void mute(bool silent);
+        void fadeOutLocked();              // fade-out e espera o DMA tocar o silencio (com o mutex)
 };
 
 #endif
