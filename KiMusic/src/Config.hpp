@@ -41,6 +41,7 @@ namespace Config
     constexpr uint32_t SD_SPI_HZ    = 20000000;   // padrao da biblioteca e 4 MHz; SD em SPI aceita ate 25 MHz
                                                   // (se der erro de leitura com fios longos, baixe para 10 MHz)
     constexpr uint8_t PIN_BACKLIGHT = 21;   // LED do display (PWM = brilho)
+    constexpr uint8_t SCREEN_ROTATION = 1;  // paisagem; 3 = girada 180 graus (conector do outro lado)
 
     // ---- DAC PCM5102A (I2S) ----
     constexpr uint8_t PIN_I2S_BCK   = 40;   // BCK
@@ -59,6 +60,11 @@ namespace Config
     constexpr uint32_t SCREEN_DIM_MS      = 10000;   // sem mexer: escurece (0 = nunca)
     constexpr uint32_t SCREEN_OFF_MS      = 30000;   // sem mexer: apaga a tela, a musica continua (0 = nunca)
     constexpr int SCREEN_DIM_PERCENT      = 10;      // brilho escurecido
+#ifdef KIMUSIC_TELA_35
+    constexpr int SCREEN_BRIGHTNESS_DEFAULT = 60;    // 3,5": luz de fundo de ~95 mA no maximo
+#else
+    constexpr int SCREEN_BRIGHTNESS_DEFAULT = 80;
+#endif
     constexpr uint32_t SCREEN_OFF_CPU_MHZ = 80;      // tela apagada; se o log mostrar underrun, use 160
     constexpr uint32_t CPU_MHZ            = 240;
     constexpr uint32_t RESUME_SAVE_MS     = 30000;   // tocando: grava musica e posicao (NVS) a cada

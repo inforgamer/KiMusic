@@ -14,6 +14,7 @@
 
 #include <Preferences.h>
 
+#include "Config.hpp"
 #include "core/DeviceControl.hpp"
 #include "core/Player.hpp"
 #include "core/AudioBackend.hpp"
@@ -52,7 +53,7 @@ class Device : public DeviceControl
         void powerOff() override;
 
     private:
-        static constexpr int BRIGHTNESS_DEFAULT = 80;
+        static constexpr int BRIGHTNESS_DEFAULT = Config::SCREEN_BRIGHTNESS_DEFAULT;   // vale ate o 1o ajuste salvo
 
         Screen &screen;
         Player &player;
