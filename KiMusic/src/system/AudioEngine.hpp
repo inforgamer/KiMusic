@@ -92,10 +92,13 @@ class AudioEngine : public AudioBackend
         bool nextFlac = false;
         volatile bool advanced = false;    // passou sozinho para a proxima (takeAdvanced)
         bool cardMissing = false;          // ultimo start() falhou sem a pasta de musicas
+        volatile bool pausePending = false; // pause() pediu; a tarefa de audio termina
+        uint32_t silentAt = 0;              // quando o fade-out do pause chegou ao silencio
+        portMUX_TYPE pauseMux = portMUX_INITIALIZER_UNLOCKED;
 
         // Ganho = volume (dB) x ReplayGain da musica tocando (com 1 dB de folga).
         ReplayGainMode rgMode = ReplayGainMode::Album;
-        float volumeGain = 0.0f;
+        volatile float volumeGain = 0.0f;
         float trackGain = 1.0f;            // ReplayGain da musica atual
         float nextGain = 1.0f;             // da proxima (aplicado na troca gapless)
         float replayGainFor(const Mp3Info &info) const;
@@ -112,6 +115,7 @@ class AudioEngine : public AudioBackend
 
         void closeLocked();                // fecha decodificador e arquivo (com o mutex)
         void fadeOutLocked();
+        void finishPauseLocked();          // tarefa de audio: termina o pause pedido
         bool handoffLocked();              // fim do arquivo: segue no proximo sem silencio
         AudioFileSourceFS *openAt(const std::string &path, uint32_t offset);   // nullptr se falhar
         static void closeFile(AudioFileSourceFS *&f);              // fade-out e espera o DMA tocar o silencio (com o mutex)

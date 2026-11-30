@@ -378,7 +378,9 @@ class RingSource : public AudioFileSource
 
     private:
         static constexpr uint32_t READ_CHUNK = 32 * 1024;
-        static constexpr uint32_t READ_TIMEOUT_MS = 2000;
+        // Anel vazio por mais que isto (~3 s de musica ja se foram): SD parado, a musica
+        // termina e o Player pula. Menor = comandos que precisam do mutex esperam menos.
+        static constexpr uint32_t READ_TIMEOUT_MS = 300;
         static constexpr uint32_t NONE = 0xFFFFFFFF;
 
         SemaphoreHandle_t io = xSemaphoreCreateMutex();
@@ -475,6 +477,7 @@ void AudioEngine::taskLoop()
         bool busy = false;
 
         xSemaphoreTake(lock, portMAX_DELAY);
+        finishPauseLocked();
         int64_t start = esp_timer_get_time();
         if (state == State::Playing && gen->isRunning()) {
             if (!gen->loop()) {            // fim do arquivo (ou erro de leitura)
@@ -545,19 +548,63 @@ bool AudioEngine::start(const std::string &path, const Mp3Info &info, uint32_t s
     return ok;
 }
 
+// Pause sem o mutex: so comeca o fade-out e pede a pausa. A tarefa de audio
+// termina (finishPauseLocked) quando o silencio ja tocou. Assim o Pause nunca
+// fica preso atras do decodificador esperando o SD.
 void AudioEngine::pause()
 {
-    xSemaphoreTake(lock, portMAX_DELAY);
-    if (state == State::Playing) {
-        fadeOutLocked();
+    if (state != State::Playing || pausePending) {
+        return;
+    }
+    output->setOpen(false);
+    pausePending = true;
+}
+
+// Tarefa de audio (com o mutex): fim do pause pedido.
+void AudioEngine::finishPauseLocked()
+{
+    if (!pausePending || state != State::Playing) {
+        return;
+    }
+    if (!output->silent()) {
+        silentAt = 0;
+        return;
+    }
+    if (silentAt == 0) {
+        silentAt = millis() | 1;
+    }
+    if (millis() - silentAt < output->dmaMs()) {
+        return;   // o fim da rampa ainda esta no DMA
+    }
+    output->flush();
+    bool paused = false;
+    portENTER_CRITICAL(&pauseMux);   // resume() pode ter cancelado agora
+    if (pausePending) {
+        pausePending = false;
         state = State::Paused;
+        paused = true;
+    }
+    portEXIT_CRITICAL(&pauseMux);
+    if (paused) {
         output->mute(true);
     }
-    xSemaphoreGive(lock);
+    silentAt = 0;
 }
 
 void AudioEngine::resume()
 {
+    bool canceled = false;
+    portENTER_CRITICAL(&pauseMux);
+    if (pausePending) {          // pausa ainda nao terminou: so desfaz o fade
+        pausePending = false;
+        canceled = true;
+    }
+    portEXIT_CRITICAL(&pauseMux);
+    if (canceled) {
+        output->setOpen(true);
+        return;
+    }
+    // Pausado o decodificador esta parado: o mutex esta livre.
     xSemaphoreTake(lock, portMAX_DELAY);
     if (state == State::Paused) {
         output->mute(false);     // o DMA so tem silencio (fade-out do pause)
@@ -605,6 +652,7 @@ void AudioEngine::closeLocked()
     closeFile(nextFile);
     nextPath.clear();
     state = State::Idle;
+    pausePending = false;
     output->mute(true);
 }
 
@@ -620,13 +668,13 @@ void AudioEngine::setVolume(int volume)
         gain = powf(10.0f, db / 20.0f);
     }
 
-    if (!lock) {
+    if (!output) {
         return;   // begin() ainda nao foi chamado
     }
-    xSemaphoreTake(lock, portMAX_DELAY);
+    // Sem o mutex: so muda o alvo da rampa (um float). A roda nunca espera o SD.
+    // shortcut: corre com a troca de ReplayGain na emenda gapless; o proximo passo da roda corrige.
     volumeGain = gain;
     applyGain();
-    xSemaphoreGive(lock);
 }
 
 // Modo Album sem tag de album usa a de faixa (e vice-versa). Sem tag: sem ajuste.
@@ -687,6 +735,9 @@ void AudioEngine::setNext(const std::string &path, const Mp3Info &info)
 // fade, sem mudo e sem zerar o DMA (o fim da faixa anterior ainda esta tocando).
 bool AudioEngine::handoffLocked()
 {
+    if (pausePending) {
+        return false;   // pausando: termina aqui (o Player segue para a proxima no Play)
+    }
     output->keepDma = true;
     output->flush();   // o fim da faixa que ainda esta no bloco nao pode se perder
     gen->stop();
