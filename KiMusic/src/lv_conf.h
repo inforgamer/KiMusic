@@ -398,7 +398,7 @@
  *E.g. #define LV_FONT_CUSTOM_DECLARE   LV_FONT_DECLARE(my_font_1) LV_FONT_DECLARE(my_font_2)*/
 /*Montserrat 10/14/16/18 com acentos (Latin-1) em src/fonts/, gerada com lv_font_conv
  *(o comando exato esta no topo de cada .c); substitui as embutidas, que so tem ASCII.*/
-#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(lv_font_montserrat_10) LV_FONT_DECLARE(lv_font_montserrat_14)                                LV_FONT_DECLARE(lv_font_montserrat_16) LV_FONT_DECLARE(lv_font_montserrat_18)
+#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(lv_font_montserrat_10) LV_FONT_DECLARE(lv_font_montserrat_14)                                LV_FONT_DECLARE(lv_font_montserrat_16) LV_FONT_DECLARE(lv_font_montserrat_18) LV_FONT_DECLARE(lv_font_montserrat_22) LV_FONT_DECLARE(lv_font_montserrat_24)
 
 /*Always set a default font*/
 #define LV_FONT_DEFAULT &lv_font_montserrat_14
