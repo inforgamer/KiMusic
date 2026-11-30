@@ -19,7 +19,7 @@ static void writeBmp(const char *path, const std::vector<uint16_t> &px)
 {
     FILE *f = std::fopen(path, "wb");
     if (!f) return;
-    const int rowBytes = COVER_SIZE * 3;               // 420, ja multiplo de 4
+    const int rowBytes = COVER_SIZE * 3;               // 420 ou 564 (3,5"): multiplos de 4
     const uint32_t dataSize = rowBytes * COVER_SIZE;
     uint8_t h[54] = {'B', 'M'};
     auto le32 = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) h[at + i] = (uint8_t)(v >> (8 * i)); };

@@ -4,6 +4,7 @@
 #include "view/Cassette.hpp"
 #include "Config.hpp"
 #include "TitleText.hpp"
+#include "view/Ui.hpp"
 
 #include <math.h>
 #include <stdio.h>
@@ -26,7 +27,10 @@ static const uint32_t COLOR_HUB      = 0xE6E6E6;
 static const uint32_t COLOR_SPOKE    = 0x2B2B2E;
 static const uint32_t COLOR_TEXT_DIM = 0x9A9AA0;   // textos secundarios em fundo escuro
 
-// ---- Geometria de cada variante ----
+using Ui::sx;
+using Ui::sy;
+
+// ---- Geometria de cada variante (em 320x240; build() escala para a tela) ----
 struct CassetteLayout
 {
     lv_area_t shell;                 // corpo da fita
@@ -50,6 +54,31 @@ static const CassetteLayout LAYOUTS[2] = {
      110, 209, 92, 10, 25, 9,
      {10, 150}, {92, 146}, 218, false},
 };
+
+static CassetteLayout scaledLayout;   // LAYOUTS[variante] na resolucao da tela
+
+static lv_area_t scaleArea(const lv_area_t &a)
+{
+    return {sx(a.x1), sy(a.y1), sx(a.x2), sy(a.y2)};
+}
+
+static CassetteLayout scaleLayout(const CassetteLayout &in)
+{
+    CassetteLayout o = in;
+    o.shell = scaleArea(in.shell);
+    o.sticker = scaleArea(in.sticker);
+    o.window = scaleArea(in.window);
+    o.reelLeftX = sx(in.reelLeftX);
+    o.reelRightX = sx(in.reelRightX);
+    o.reelY = sy(in.reelY);
+    o.tapeMin = sy(in.tapeMin);
+    o.tapeMax = sy(in.tapeMax);
+    o.hubR = sy(in.hubR);
+    o.thumb = {sx(in.thumb.x), sy(in.thumb.y)};
+    o.text = {sx(in.text.x), sy(in.text.y)};
+    o.textWidth = sx(in.textWidth);
+    return o;
+}
 
 static lv_obj_t *box(lv_obj_t *parent, const lv_area_t &a, uint32_t color, lv_coord_t radius)
 {
@@ -127,7 +156,8 @@ void Cassette::toggleVariant()
 
 void Cassette::build()
 {
-    L = &LAYOUTS[variantNumber - 1];
+    scaledLayout = scaleLayout(LAYOUTS[variantNumber - 1]);
+    L = &scaledLayout;
     lastRadiusLeft = -1;
     volumeVisible = false;
 
@@ -137,56 +167,54 @@ void Cassette::build()
     lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
 
     // ---- Corpo da fita ----
-    lv_obj_t *shell = box(root, L->shell, COLOR_SHELL, 12);
+    lv_obj_t *shell = box(root, L->shell, COLOR_SHELL, sy(12));
     lv_obj_set_style_border_color(shell, lv_color_hex(COLOR_EDGE), LV_PART_MAIN);
     lv_obj_set_style_border_width(shell, 2, LV_PART_MAIN);
 
     // Parafusos nos cantos.
-    const lv_coord_t inset = 8;
-    circle(root, L->shell.x1 + inset, L->shell.y1 + inset, 3, COLOR_SCREW);
-    circle(root, L->shell.x2 - inset, L->shell.y1 + inset, 3, COLOR_SCREW);
-    circle(root, L->shell.x1 + inset, L->shell.y2 - inset, 3, COLOR_SCREW);
-    circle(root, L->shell.x2 - inset, L->shell.y2 - inset, 3, COLOR_SCREW);
+    const lv_coord_t insetX = sx(8), insetY = sy(8), screw = sy(3);
+    circle(root, L->shell.x1 + insetX, L->shell.y1 + insetY, screw, COLOR_SCREW);
+    circle(root, L->shell.x2 - insetX, L->shell.y1 + insetY, screw, COLOR_SCREW);
+    circle(root, L->shell.x1 + insetX, L->shell.y2 - insetY, screw, COLOR_SCREW);
+    circle(root, L->shell.x2 - insetX, L->shell.y2 - insetY, screw, COLOR_SCREW);
 
     // ---- Etiqueta ----
-    box(root, L->sticker, COLOR_STICKER, 6);
+    box(root, L->sticker, COLOR_STICKER, sy(6));
     if (L->fullTape) {
         // A: duas faixas (laranja + vermelha) acima do canto arredondado e a letra do lado.
-        lv_area_t stripe = {L->sticker.x1, (lv_coord_t)(L->sticker.y2 - 12), L->sticker.x2, (lv_coord_t)(L->sticker.y2 - 8)};
+        lv_area_t stripe = {L->sticker.x1, (lv_coord_t)(L->sticker.y2 - sy(12)), L->sticker.x2, (lv_coord_t)(L->sticker.y2 - sy(8))};
         box(root, stripe, COLOR_ACCENT, 0);
         stripe.y1 = stripe.y2 + 1;
-        stripe.y2 = stripe.y1 + 1;
+        stripe.y2 = stripe.y1 + sy(1);
         box(root, stripe, COLOR_ACCENT_2, 0);
-        lv_obj_t *side = text(root, L->sticker.x2 - 16, L->sticker.y2 - 32, &lv_font_montserrat_16, COLOR_ACCENT);
+        lv_obj_t *side = text(root, L->sticker.x2 - sx(16), L->sticker.y2 - sy(32), Ui::MEDIUM, COLOR_ACCENT);
         lv_label_set_text(side, "A");
 
         // Cabecote: trapezio com os furos.
-        const lv_coord_t headTop = 205, headBottom = L->shell.y2 - 1;
-        headPoints[0] = {62, headBottom};
-        headPoints[1] = {80, headTop};
-        headPoints[2] = {239, headTop};
-        headPoints[3] = {257, headBottom};
-        headPoints[4] = {62, headBottom};
+        const lv_coord_t headTop = sy(205), headBottom = L->shell.y2 - 1;
+        headPoints[0] = {sx(62), headBottom};
+        headPoints[1] = {sx(80), headTop};
+        headPoints[2] = {sx(239), headTop};
+        headPoints[3] = {sx(257), headBottom};
+        headPoints[4] = {sx(62), headBottom};
         lv_obj_t *head = lv_line_create(root);
         lv_line_set_points(head, headPoints, 5);
         lv_obj_set_style_line_width(head, 2, LV_PART_MAIN);
         lv_obj_set_style_line_color(head, lv_color_hex(COLOR_EDGE), LV_PART_MAIN);
-        circle(root, 110, 222, 5, COLOR_BG);
-        circle(root, 209, 222, 5, COLOR_BG);
-        lv_area_t hole = {141, 218, 146, 226};
-        box(root, hole, COLOR_BG, 1);
-        hole = {173, 218, 178, 226};
-        box(root, hole, COLOR_BG, 1);
+        circle(root, sx(110), sy(222), sy(5), COLOR_BG);
+        circle(root, sx(209), sy(222), sy(5), COLOR_BG);
+        box(root, scaleArea({141, 218, 146, 226}), COLOR_BG, 1);
+        box(root, scaleArea({173, 218, 178, 226}), COLOR_BG, 1);
     } else {
         lv_area_t stripe = L->sticker;
-        stripe.y1 = stripe.y2 - 5;
+        stripe.y1 = stripe.y2 - sy(5);
         box(root, stripe, COLOR_ACCENT, 0);
-        lv_obj_t *brand = text(root, L->sticker.x1 + 8, L->sticker.y1 + 2, &lv_font_montserrat_14, COLOR_INK);
+        lv_obj_t *brand = text(root, L->sticker.x1 + sx(8), L->sticker.y1 + sy(2), Ui::SMALL, COLOR_INK);
         lv_label_set_text(brand, "KiMusic  C-90");
     }
 
     // ---- Janela e carreteis ----
-    lv_obj_t *window = box(root, L->window, COLOR_WINDOW, 10);
+    lv_obj_t *window = box(root, L->window, COLOR_WINDOW, sy(10));
     lv_obj_set_style_border_color(window, lv_color_hex(COLOR_EDGE), LV_PART_MAIN);
     lv_obj_set_style_border_width(window, 1, LV_PART_MAIN);
     tapeMin = L->tapeMin;
@@ -198,9 +226,9 @@ void Cassette::build()
     // Tempo no meio da janela: decorrido em cima, porcentagem embaixo.
     const lv_coord_t midX = (L->window.x1 + L->window.x2) / 2;
     const lv_coord_t winH = L->window.y2 - L->window.y1 + 1;
-    const lv_coord_t y0 = L->window.y1 + (winH - 36) / 2;
-    timeLabel = centered(root, midX, y0, 60, &lv_font_montserrat_16, 0xFFFFFF);
-    percentLabel = centered(root, midX, y0 + 20, 60, &lv_font_montserrat_14, COLOR_ACCENT);
+    const lv_coord_t y0 = L->window.y1 + (winH - sy(36)) / 2;
+    timeLabel = centered(root, midX, y0, sx(60), Ui::MEDIUM, 0xFFFFFF);
+    percentLabel = centered(root, midX, y0 + sy(20), sx(60), Ui::SMALL, COLOR_ACCENT);
 
     // ---- Capa e textos ----
     const uint32_t ink = L->fullTape ? COLOR_INK : 0xFFFFFF;
@@ -209,83 +237,83 @@ void Cassette::build()
     // Moldura 1 px maior que a capa: faz um contorno escuro em volta.
     lv_area_t frame = {(lv_coord_t)(L->thumb.x - 1), (lv_coord_t)(L->thumb.y - 1),
                        (lv_coord_t)(L->thumb.x + THUMB), (lv_coord_t)(L->thumb.y + THUMB)};
-    box(root, frame, 0x3A3A3E, 5);
+    box(root, frame, 0x3A3A3E, sy(5));
     thumbPlaceholder = lv_label_create(root);
     lv_label_set_text(thumbPlaceholder, LV_SYMBOL_AUDIO);
-    lv_obj_set_style_text_font(thumbPlaceholder, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(thumbPlaceholder, Ui::LARGE, LV_PART_MAIN);
     lv_obj_set_style_text_color(thumbPlaceholder, lv_color_hex(COLOR_TEXT_DIM), LV_PART_MAIN);
-    lv_obj_set_pos(thumbPlaceholder, L->thumb.x + THUMB / 2 - 8, L->thumb.y + THUMB / 2 - 10);
+    lv_obj_set_pos(thumbPlaceholder, L->thumb.x + THUMB / 2 - sy(8), L->thumb.y + THUMB / 2 - sy(10));
 
     thumb = lv_img_create(root);
     lv_img_set_src(thumb, &thumbImage);
     lv_obj_set_pos(thumb, L->thumb.x, L->thumb.y);
-    lv_obj_set_style_radius(thumb, 4, LV_PART_MAIN);
+    lv_obj_set_style_radius(thumb, sy(4), LV_PART_MAIN);
     lv_obj_set_style_clip_corner(thumb, true, LV_PART_MAIN);
     lv_obj_add_flag(thumb, LV_OBJ_FLAG_HIDDEN);
 
-    title = text(root, L->text.x, L->text.y, &lv_font_montserrat_16, ink);
+    title = text(root, L->text.x, L->text.y, Ui::MEDIUM, ink);
     lv_obj_set_width(title, L->textWidth);
-    lv_obj_set_height(title, lv_font_get_line_height(&lv_font_montserrat_16));   // rola so uma linha
+    lv_obj_set_height(title, lv_font_get_line_height(Ui::MEDIUM));   // rola so uma linha
     lv_label_set_long_mode(title, LV_LABEL_LONG_SCROLL);                        // vai e volta
     lv_obj_set_style_anim_speed(title, 18, LV_PART_MAIN);                       // px/s: leitura calma
-    artist = text(root, L->text.x, L->text.y + 24, &lv_font_montserrat_14, ink);
-    album = text(root, L->text.x, L->text.y + 44, &lv_font_montserrat_14, inkDim);
+    artist = text(root, L->text.x, L->text.y + sy(24), Ui::SMALL, ink);
+    album = text(root, L->text.x, L->text.y + sy(44), Ui::SMALL, inkDim);
     lv_obj_set_width(artist, L->textWidth);
-    lv_obj_set_width(album, L->fullTape ? L->textWidth - 22 : L->textWidth);   // A: nao encosta no "A"
+    lv_obj_set_width(album, L->fullTape ? L->textWidth - sx(22) : L->textWidth);   // A: nao encosta no "A"
     lv_label_set_long_mode(artist, LV_LABEL_LONG_DOT);
     lv_label_set_long_mode(album, LV_LABEL_LONG_DOT);
 
     progressBar = nullptr;
     if (!L->fullTape) {
         progressBar = lv_bar_create(root);
-        lv_obj_set_pos(progressBar, L->text.x, L->text.y + 76);
-        lv_obj_set_size(progressBar, L->textWidth, 6);
+        lv_obj_set_pos(progressBar, L->text.x, L->text.y + sy(76));
+        lv_obj_set_size(progressBar, L->textWidth, sy(6));
         lv_obj_set_style_bg_color(progressBar, lv_color_hex(0x3A3A40), LV_PART_MAIN);
         lv_obj_set_style_bg_color(progressBar, lv_color_hex(COLOR_ACCENT), LV_PART_INDICATOR);
     }
 
     // ---- Barra de estado ----
-    playIcon = text(root, 8, 3, &lv_font_montserrat_14, 0xFFFFFF);
-    modesLabel = text(root, 30, 3, &lv_font_montserrat_14, COLOR_TEXT_DIM);
-    controlsLabel = text(root, 92, 3, &lv_font_montserrat_14, COLOR_ACCENT);
+    playIcon = text(root, sx(8), sy(3), Ui::SMALL, 0xFFFFFF);
+    modesLabel = text(root, sx(30), sy(3), Ui::SMALL, COLOR_TEXT_DIM);
+    controlsLabel = text(root, sx(92), sy(3), Ui::SMALL, COLOR_ACCENT);
     batteryLabel = lv_label_create(root);
-    lv_obj_set_style_text_font(batteryLabel, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(batteryLabel, Ui::SMALL, LV_PART_MAIN);
     lv_obj_set_style_text_color(batteryLabel, lv_color_white(), LV_PART_MAIN);
-    lv_obj_align(batteryLabel, LV_ALIGN_TOP_RIGHT, -8, 3);
+    lv_obj_align(batteryLabel, LV_ALIGN_TOP_RIGHT, -sx(8), sy(3));
     lv_label_set_text(batteryLabel, "");
 
     // ---- Volume: painel por cima da fita (abaixo do menu e dos avisos) ----
     volumePanel = lv_obj_create(lv_layer_top());
     lv_obj_move_background(volumePanel);
     lv_obj_remove_style_all(volumePanel);
-    lv_obj_set_size(volumePanel, 220, 30);
-    lv_obj_align(volumePanel, LV_ALIGN_BOTTOM_MID, 0, -10);
+    lv_obj_set_size(volumePanel, sx(220), sy(30));
+    lv_obj_align(volumePanel, LV_ALIGN_BOTTOM_MID, 0, -sy(10));
     lv_obj_set_style_bg_color(volumePanel, lv_color_hex(0x1C1C20), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(volumePanel, LV_OPA_90, LV_PART_MAIN);
-    lv_obj_set_style_radius(volumePanel, 15, LV_PART_MAIN);
+    lv_obj_set_style_radius(volumePanel, sy(15), LV_PART_MAIN);
     lv_obj_set_style_border_color(volumePanel, lv_color_hex(COLOR_EDGE), LV_PART_MAIN);
     lv_obj_set_style_border_width(volumePanel, 1, LV_PART_MAIN);
     lv_obj_clear_flag(volumePanel, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
 
     lv_obj_t *icon = lv_label_create(volumePanel);
     lv_label_set_text(icon, LV_SYMBOL_VOLUME_MAX);
-    lv_obj_set_style_text_font(icon, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(icon, Ui::SMALL, LV_PART_MAIN);
     lv_obj_set_style_text_color(icon, lv_color_white(), LV_PART_MAIN);
-    lv_obj_align(icon, LV_ALIGN_LEFT_MID, 12, 0);
+    lv_obj_align(icon, LV_ALIGN_LEFT_MID, sx(12), 0);
 
     volumeBar = lv_bar_create(volumePanel);
-    lv_obj_set_size(volumeBar, 130, 6);
-    lv_obj_align(volumeBar, LV_ALIGN_LEFT_MID, 40, 0);
+    lv_obj_set_size(volumeBar, sx(130), sy(6));
+    lv_obj_align(volumeBar, LV_ALIGN_LEFT_MID, sx(40), 0);
     lv_bar_set_range(volumeBar, 0, 100);
     lv_obj_set_style_bg_color(volumeBar, lv_color_hex(0x3A3A40), LV_PART_MAIN);
     lv_obj_set_style_bg_color(volumeBar, lv_color_hex(COLOR_ACCENT), LV_PART_INDICATOR);
 
     volumeValue = lv_label_create(volumePanel);
-    lv_obj_set_style_text_font(volumeValue, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_set_style_text_font(volumeValue, Ui::SMALL, LV_PART_MAIN);
     lv_obj_set_style_text_color(volumeValue, lv_color_white(), LV_PART_MAIN);
-    lv_obj_set_width(volumeValue, 30);
+    lv_obj_set_width(volumeValue, sx(30));
     lv_obj_set_style_text_align(volumeValue, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
-    lv_obj_align(volumeValue, LV_ALIGN_RIGHT_MID, -12, 0);
+    lv_obj_align(volumeValue, LV_ALIGN_RIGHT_MID, -sx(12), 0);
     lv_label_set_text(volumeValue, "");
     lv_obj_add_flag(volumePanel, LV_OBJ_FLAG_HIDDEN);
 
@@ -311,7 +339,7 @@ void Cassette::createReel(Reel &reel, lv_coord_t cx, lv_coord_t cy, lv_coord_t h
     reel.hub = circle(root, cx, cy, hubR, COLOR_HUB);
     for (int i = 0; i < 3; i++) {
         lv_obj_t *line = lv_line_create(root);
-        lv_obj_set_style_line_width(line, 3, LV_PART_MAIN);
+        lv_obj_set_style_line_width(line, sy(3), LV_PART_MAIN);
         lv_obj_set_style_line_color(line, lv_color_hex(COLOR_SPOKE), LV_PART_MAIN);
         lv_obj_set_style_line_rounded(line, true, LV_PART_MAIN);
         // Linha posicionada no canto do quadrado do miolo: so essa area e redesenhada.
@@ -323,11 +351,12 @@ void Cassette::createReel(Reel &reel, lv_coord_t cx, lv_coord_t cy, lv_coord_t h
 
 void Cassette::drawSpokes(Reel &reel, int degrees)
 {
+    const lv_coord_t spokeIn = sy(3);   // raio comeca fora do furo do miolo
     for (int i = 0; i < 3; i++) {
         float a = (degrees + i * 120) * 3.14159265f / 180.0f;
         float c = cosf(a), s = sinf(a);
-        reel.points[i][0].x = spokeLen + (lv_coord_t)lroundf(3 * c);
-        reel.points[i][0].y = spokeLen + (lv_coord_t)lroundf(3 * s);
+        reel.points[i][0].x = spokeLen + (lv_coord_t)lroundf(spokeIn * c);
+        reel.points[i][0].y = spokeLen + (lv_coord_t)lroundf(spokeIn * s);
         reel.points[i][1].x = spokeLen + (lv_coord_t)lroundf(spokeLen * c);
         reel.points[i][1].y = spokeLen + (lv_coord_t)lroundf(spokeLen * s);
         lv_line_set_points(reel.spokes[i], reel.points[i], 2);
@@ -394,11 +423,11 @@ void Cassette::setMusicInfo(const char *t, const char *a, const char *al)
     // A sem album: titulo + artista centralizados na altura da capa.
     lv_coord_t top = L->text.y;
     if (L->fullTape && noAlbum) {
-        lv_coord_t blockH = 24 + lv_font_get_line_height(&lv_font_montserrat_14);
+        lv_coord_t blockH = sy(24) + lv_font_get_line_height(Ui::SMALL);
         top = L->thumb.y + (THUMB - blockH) / 2;
     }
     lv_obj_set_y(title, top);
-    lv_obj_set_y(artist, top + 24);
+    lv_obj_set_y(artist, top + sy(24));
 }
 
 void Cassette::setProgress(uint32_t elapsed, uint32_t duration)

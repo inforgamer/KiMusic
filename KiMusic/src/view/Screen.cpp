@@ -2,7 +2,11 @@
 //  view/Screen.cpp  -  Implementacao (ver Screen.hpp)
 // =============================================================================
 #include "view/Screen.hpp"
+#include "Config.hpp"
 #include "system/BusStats.hpp"
+#include "view/Ui.hpp"
+
+#include <esp_heap_caps.h>
 
 #include <string.h>
 
@@ -82,14 +86,24 @@ void Screen::toDisplayText(const char *utf8, char *out, size_t size)
 void Screen::init()
 {
     tft.init();
-    tft.setRotation(1);
+    tft.setRotation(Config::SCREEN_ROTATION);
     lv_init();
 
-    lv_disp_draw_buf_init(&drawBuffer, buffer, nullptr, WIDTH * BUFFER_LINES);
+    // Tamanho vem do driver ja deitado: 320x240 (ILI9341) ou 480x320 (ST7796).
+    const uint32_t width = tft.width();
+    int lines = BUFFER_LINES;
+    while (!(buffer = (lv_color_t *)heap_caps_malloc(width * lines * sizeof(lv_color_t),
+                                                     MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL)) && lines > 10) {
+        lines -= 10;   // pouca RAM interna: buffer menor (so mais flushes)
+    }
+    lv_disp_draw_buf_init(&drawBuffer, buffer, nullptr, width * lines);
+    // 39 KB (2,8") ou 70 KB (3,5"): so o decodificador e showCover leem, pode ficar na PSRAM.
+    coverPixels = (lv_color_t *)heap_caps_malloc_prefer(CoverDecoder::BUFFER_PIXELS * sizeof(lv_color_t), 2,
+                                                        MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT);
 
     lv_disp_drv_init(&displayDriver);
-    displayDriver.hor_res = WIDTH;
-    displayDriver.ver_res = HEIGHT;
+    displayDriver.hor_res = width;
+    displayDriver.ver_res = tft.height();
     displayDriver.flush_cb = flushDisplay;
     displayDriver.draw_buf = &drawBuffer;
     displayDriver.user_data = this;
@@ -99,15 +113,15 @@ void Screen::init()
     createMenu();
 
     noticeLabel = lv_label_create(lv_layer_top());
-    lv_obj_set_style_text_font(noticeLabel, &lv_font_montserrat_16, LV_PART_MAIN);
+    lv_obj_set_style_text_font(noticeLabel, Ui::MEDIUM, LV_PART_MAIN);
     lv_obj_set_style_text_color(noticeLabel, lv_color_white(), LV_PART_MAIN);
     lv_obj_set_style_bg_color(noticeLabel, lv_color_hex(0x202024), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(noticeLabel, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_border_color(noticeLabel, lv_color_hex(0xE8732C), LV_PART_MAIN);
     lv_obj_set_style_border_width(noticeLabel, 1, LV_PART_MAIN);
-    lv_obj_set_style_radius(noticeLabel, 8, LV_PART_MAIN);
-    lv_obj_set_style_pad_hor(noticeLabel, 12, LV_PART_MAIN);
-    lv_obj_set_style_pad_ver(noticeLabel, 6, LV_PART_MAIN);
+    lv_obj_set_style_radius(noticeLabel, Ui::sy(8), LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(noticeLabel, Ui::sx(12), LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(noticeLabel, Ui::sy(6), LV_PART_MAIN);
     lv_obj_align(noticeLabel, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(noticeLabel, LV_OBJ_FLAG_HIDDEN);
 
@@ -141,7 +155,7 @@ void Screen::showMessage(const char *text)
     hideMessage();
     lv_obj_t *overlay = lv_obj_create(lv_layer_top());
     messageOverlay = overlay;
-    lv_obj_set_size(overlay, WIDTH, HEIGHT);
+    lv_obj_set_size(overlay, LV_PCT(100), LV_PCT(100));
     lv_obj_center(overlay);
     lv_obj_set_style_radius(overlay, 0, LV_PART_MAIN);
     lv_obj_set_style_border_width(overlay, 0, LV_PART_MAIN);
@@ -151,7 +165,7 @@ void Screen::showMessage(const char *text)
     toDisplayText(text, shown, sizeof(shown));
     lv_obj_t *label = lv_label_create(overlay);
     lv_label_set_text(label, shown);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_18, LV_PART_MAIN);
+    lv_obj_set_style_text_font(label, Ui::LARGE, LV_PART_MAIN);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_center(label);
 
@@ -171,17 +185,17 @@ void Screen::powerDown()
     awake = false;
     cassette.setAwake(false);   // para a animacao dos carreteis
     setBrightness(0);
-    tft.writecommand(0x28);   // ILI9341: DISPOFF
+    tft.writecommand(0x28);   // DISPOFF (mesmo comando no ILI9341 e no ST7796)
     delay(20);
-    tft.writecommand(0x10);   // ILI9341: SLPIN (modo de baixo consumo)
+    tft.writecommand(0x10);   // SLPIN (modo de baixo consumo)
     delay(120);
 }
 
 void Screen::wakeUp(int brightness)
 {
-    tft.writecommand(0x11);   // ILI9341: SLPOUT
+    tft.writecommand(0x11);   // SLPOUT
     delay(120);               // o controlador pede 120 ms antes do proximo comando
-    tft.writecommand(0x29);   // ILI9341: DISPON
+    tft.writecommand(0x29);   // DISPON
 
     awake = true;
     cassette.setAwake(true);
@@ -270,7 +284,7 @@ void Screen::showNotice(const char *text)
 }
 
 // -----------------------------------------------------------------------------
-//  Capa: 140x140 decodificada -> 70x70 na etiqueta (media de 2x2 pixels)
+//  Capa: COVER_SIZE decodificada -> THUMB (metade) na etiqueta (media de 2x2 pixels)
 // -----------------------------------------------------------------------------
 
 static inline uint16_t unswap(uint16_t v) { return (uint16_t)((v >> 8) | (v << 8)); }
@@ -326,11 +340,12 @@ int Screen::takeTappedRow()
 void Screen::createMenu()
 {
     menuPanel = lv_obj_create(lv_layer_top());
-    lv_obj_set_size(menuPanel, 260, 206);
+    lv_obj_set_size(menuPanel, Ui::sx(260), Ui::sy(206));
     lv_obj_center(menuPanel);
     lv_obj_set_style_bg_color(menuPanel, lv_color_hex(0x202024), LV_PART_MAIN);
     lv_obj_set_style_border_color(menuPanel, lv_color_hex(0xE8732C), LV_PART_MAIN);
     lv_obj_set_style_text_color(menuPanel, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_text_font(menuPanel, Ui::SMALL, LV_PART_MAIN);   // linhas herdam
     lv_obj_set_style_pad_all(menuPanel, 6, LV_PART_MAIN);
     lv_obj_set_style_pad_row(menuPanel, 2, LV_PART_MAIN);
     lv_obj_set_flex_flow(menuPanel, LV_FLEX_FLOW_COLUMN);
@@ -338,7 +353,7 @@ void Screen::createMenu()
 
     menuTitle = lv_label_create(menuPanel);
     lv_obj_set_width(menuTitle, lv_pct(100));
-    lv_obj_set_style_text_font(menuTitle, &lv_font_montserrat_16, LV_PART_MAIN);
+    lv_obj_set_style_text_font(menuTitle, Ui::MEDIUM, LV_PART_MAIN);
     lv_obj_set_style_text_align(menuTitle, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
     for (int i = 0; i < MENU_ROWS; i++) {

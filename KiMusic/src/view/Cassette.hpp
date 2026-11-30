@@ -8,7 +8,7 @@
 //
 //  Pecas:
 //    - etiqueta ............. titulo (vai e volta devagar se for longo), artista,
-//                             album, capa 70x70 com cantos arredondados, letra "A"
+//                             album, capa THUMB com cantos arredondados, letra "A"
 //                             e duas faixas de cor. Sem album, o texto centraliza (A)
 //    - titulo limpo ......... sem "[Music Video]" e sem o artista repetido
 //                             (lib/media/TitleText, testado no PC)
@@ -35,7 +35,11 @@ struct CassetteLayout;
 class Cassette
 {
     public:
-        static constexpr int THUMB = 70;   // lado da capa na etiqueta (metade da capa decodificada)
+#ifdef KIMUSIC_TELA_35
+        static constexpr int THUMB = 94;   // lado da capa na etiqueta (metade da capa decodificada)
+#else
+        static constexpr int THUMB = 70;
+#endif
 
         void create(lv_obj_t *parent);     // monta a tela (chamar uma vez)
         void tick(uint32_t nowMs);         // anima carreteis, pisca o tempo em pausa, esconde o volume

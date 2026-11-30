@@ -26,7 +26,11 @@
 namespace CoverDecoder
 {
     // Lado da capa na tela (igual ao ui_AlbumCover do SquareLine).
+#ifdef KIMUSIC_TELA_35
+    constexpr int COVER_SIZE = 188;   // 2x a capa da etiqueta (Cassette::THUMB)
+#else
     constexpr int COVER_SIZE = 140;
+#endif
     constexpr size_t BUFFER_PIXELS = (size_t)COVER_SIZE * COVER_SIZE;
 
     // Largura maxima de PNG (limite do buffer de linhas do PNGdec, ver platformio.ini).

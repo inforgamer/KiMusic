@@ -1,9 +1,9 @@
 // =============================================================================
-//  view/Screen.hpp  -  Display ILI9341 + LVGL
+//  view/Screen.hpp  -  Display (ILI9341 2,8" ou ST7796 3,5") + LVGL
 // -----------------------------------------------------------------------------
 //  Unica classe que mexe no display. O que ela desenha:
 //    - tela de musica: a fita cassete (view/Cassette, variantes A e B)
-//    - capa: decodificada em 140x140 e reduzida para a etiqueta da fita
+//    - capa: decodificada em COVER_SIZE e reduzida a metade para a etiqueta da fita
 //    - menu sobreposto (linhas tocaveis quando o toque esta ligado)
 //    - aviso curto (toast) e mensagem de tela cheia
 //    - brilho da luz de fundo (PWM no pino LED)
@@ -36,8 +36,8 @@ class Screen
         void setBrightness(int percent);     // 0..100
         void showMessage(const char *text);  // tela cheia, desenhada na hora (ex.: "Desligando...")
         void hideMessage();
-        void powerDown();                    // apaga a luz e poe o ILI9341 para dormir
-        void wakeUp(int brightness);         // acorda o ILI9341, redesenha e reacende a luz
+        void powerDown();                    // apaga a luz e poe o controlador para dormir
+        void wakeUp(int brightness);         // acorda o controlador, redesenha e reacende a luz
 
         // ---- Tela de musica ----
         void setMusicInfo(const char *title, const char *artist, const char *album);
@@ -52,7 +52,7 @@ class Screen
 
         // ---- Capa ----
         // Quem chama decodifica a imagem em coverBuffer() e depois chama showCover(true).
-        uint16_t *coverBuffer() { return reinterpret_cast<uint16_t *>(coverPixels); }
+        uint16_t *coverBuffer() { return reinterpret_cast<uint16_t *>(coverPixels); }   // depois de init()
         void showCover(bool visible);
 
         // ---- Menu ----
@@ -62,9 +62,11 @@ class Screen
         int takeTappedRow();                 // linha tocada desde a ultima chamada (-1 = nenhuma)
 
     private:
-        static constexpr int WIDTH = 320;
-        static constexpr int HEIGHT = 240;
-        static constexpr int BUFFER_LINES = 20;   // linhas do buffer de desenho do LVGL
+#ifdef KIMUSIC_TELA_35
+        static constexpr int BUFFER_LINES = 40;   // linhas do buffer de desenho do LVGL (480 x 40 x 2 = 38 KB)
+#else
+        static constexpr int BUFFER_LINES = 20;
+#endif
         static constexpr uint32_t NOTICE_MS = 1500;
         static constexpr uint32_t FAST_REFRESH_MS = 30;    // = LV_DISP_DEF_REFR_PERIOD
         static constexpr uint32_t IDLE_REFRESH_MS = 80;    // so tocando (carreteis a ~12 quadros/s)
@@ -74,7 +76,7 @@ class Screen
 
         lv_disp_draw_buf_t drawBuffer;
         lv_disp_drv_t displayDriver;
-        lv_color_t buffer[WIDTH * BUFFER_LINES];
+        lv_color_t *buffer = nullptr;   // RAM interna com DMA; um so: o flush (pushColors) e bloqueante
         uint32_t lastTick = 0;
 
         int backlightChannel = -1;   // canal LEDC da luz de fundo (-1 = sem controle)
@@ -86,7 +88,7 @@ class Screen
         uint32_t refreshMs = FAST_REFRESH_MS;
 
         Cassette cassette;
-        lv_color_t coverPixels[CoverDecoder::BUFFER_PIXELS];   // capa decodificada (140x140)
+        lv_color_t *coverPixels = nullptr;   // capa decodificada (COVER_SIZE x COVER_SIZE); na PSRAM se houver
 
         // Menu: painel com MENU_ROWS linhas fixas (a lista rola por cima delas).
         lv_obj_t *menuPanel = nullptr;

@@ -17,9 +17,9 @@ $flags = @('-std=c++17', '-Wall', '-Wextra', '-I', 'src', '-I', 'lib/media', '-i
 $out = 'test/host'
 $failed = 0
 
-function Invoke-Test($name, $sources, $runArgs) {
+function Invoke-Test($name, $sources, $runArgs, $extra = @()) {
     Write-Host "`n===== $name =====" -ForegroundColor Cyan
-    & g++ @flags @sources -o "$out/$name.exe"
+    & g++ @flags @extra @sources -o "$out/$name.exe"
     if ($LASTEXITCODE -ne 0) { Write-Host "Falha ao compilar $name" -ForegroundColor Red; $script:failed++; return }
     & "$out/$name.exe" @runArgs
     if ($LASTEXITCODE -ne 0) { $script:failed++ }
@@ -41,6 +41,8 @@ foreach ($src in Get-ChildItem "$pngdec/*.c") {
 
 Invoke-Test 'mp3info_test' @('test/host/mp3info_test.cpp', 'lib/media/Mp3Info.cpp') @('SD/music/music.mp3')
 Invoke-Test 'cover_test'   (@('test/host/cover_test.cpp', 'lib/media/Mp3Info.cpp', 'lib/media/CoverDecoder.cpp') + $imageObjs) @('SD/cover/music.jpg', "$out/cover_out.bmp")
+# Tela de 3,5" (KIMUSIC_TELA_35): capa decodificada maior (COVER_SIZE 188)
+Invoke-Test 'cover_test_35' (@('test/host/cover_test.cpp', 'lib/media/Mp3Info.cpp', 'lib/media/CoverDecoder.cpp') + $imageObjs) @('SD/cover/music.jpg', "$out/cover_out_35.bmp") @('-DKIMUSIC_TELA_35')
 Invoke-Test 'title_test'   @('test/host/title_test.cpp', 'lib/media/TitleText.cpp', 'lib/media/Mp3Info.cpp') @()
 Invoke-Test 'core_test'    @('test/host/core_test.cpp', 'src/core/Player.cpp', 'src/core/Menu.cpp', 'src/core/InputRouter.cpp') @()
 
