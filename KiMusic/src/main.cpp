@@ -6,10 +6,10 @@
 //    input/    Encoder, Button                       (hardware de entrada)
 //    core/     Player, Menu, InputRouter + interfaces            (regras, sem Arduino, testadas no PC)
 //    storage/  TrackList, SdCatalog, DemoSource      (musicas e playlists do SD)
-//    system/   AudioEngine, Device, Power, Touch,    (som, brilho, ajustes, ligar/desligar,
-//              FuelGauge                             toque e bateria no I2C)
+//    system/   AudioEngine, Device, Power,           (som, brilho, ajustes, ligar/desligar,
+//              FuelGauge                             bateria no I2C)
 //    view/     Screen (LVGL), ScreenView             (o que aparece no display)
-//    App       le a roda e os botoes e entrega ao InputRouter
+//    App       le a coroa e os botoes e entrega ao InputRouter; acende o LED
 //    lib/media Mp3Info, CoverDecoder                 (leitura de MP3 e capas, testadas no PC)
 //
 //  Fluxo: botoes -> App -> InputRouter -> Player/Menu -> PlayerView (ScreenView) -> Screen
@@ -32,7 +32,6 @@
 #include "system/BusStats.hpp"
 #include "system/Device.hpp"
 #include "system/Power.hpp"
-#include "system/Touch.hpp"
 #include "view/Screen.hpp"
 #include "view/ScreenView.hpp"
 
@@ -49,7 +48,6 @@ Device device(screen, player, audio, Config::PIN_POWER, Config::PIN_PREVIOUS);
 Menu menu(player, view, &catalog, &device);
 InputRouter router(player, menu, device, view);
 App app(player, router);
-Touch touch;
 Button uiButton(Config::PIN_UI_TOGGLE);   // BOOT: troca a fita A <-> B
 
 // Inicia o cartao SD e procura as musicas e playlists.
@@ -90,12 +88,9 @@ void setup()
     delay(500);
     log_i("KiMusic iniciando...");
 
-    Wire.begin(Config::PIN_I2C_SDA, Config::PIN_I2C_SCL, Config::I2C_HZ);   // toque e bateria
+    Wire.begin(Config::PIN_I2C_SDA, Config::PIN_I2C_SCL, Config::I2C_HZ);   // medidor de bateria
     screen.init();
     screen.initBacklight(Config::PIN_BACKLIGHT, Config::BACKLIGHT_LEDC_CHANNEL);
-    if (!touch.begin()) {
-        log_w("Toque (FT6206) nao encontrado: so os botoes");
-    }
     app.begin();
     uiButton.begin();
     audio.begin();
@@ -120,11 +115,7 @@ void loop()
     bool active = app.poll(millis());
     view.poll(millis());
 
-    touch.setEnabled(router.touchEnabled());
-    if (touch.takeActivity()) {
-        router.touched(millis());
-        active = true;
-    }
+    app.updateLed(millis(), device.batteryLow());
     if (active) {
         device.activity(millis());   // adia escurecer/apagar a tela
     }
@@ -132,10 +123,6 @@ void loop()
     if (uiButton.poll() == ButtonEvent::Click) {
         screen.toggleLayout();
         log_d("Interface trocada (botao BOOT)");
-    }
-    int row = screen.takeTappedRow();
-    if (row >= 0) {
-        menu.selectRow(row);
     }
 
     static uint32_t lastHealth = 0;

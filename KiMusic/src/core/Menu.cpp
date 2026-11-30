@@ -36,19 +36,6 @@ std::string Menu::addFavorite()
     }
 }
 
-void Menu::selectRow(int row)
-{
-    if (!isOpen() || row < 0 || row >= VISIBLE_ROWS) {
-        return;
-    }
-    int item = firstVisible() + row;
-    if (item >= itemCount()) {
-        return;
-    }
-    selection = item;
-    select();
-}
-
 void Menu::close()
 {
     if (currentPage == Page::Closed) {

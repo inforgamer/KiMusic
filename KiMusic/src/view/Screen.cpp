@@ -267,9 +267,9 @@ void Screen::setModes(ShuffleMode shuffle, RepeatMode repeat)
     cassette.setModes(shuffle, repeat);
 }
 
-void Screen::setControls(bool locked, bool touch)
+void Screen::setControls(bool locked)
 {
-    cassette.setControls(locked, touch);
+    cassette.setControls(locked);
 }
 
 void Screen::showNotice(const char *text)
@@ -319,24 +319,6 @@ void Screen::showCover(bool visible)
 //  Menu
 // -----------------------------------------------------------------------------
 
-void Screen::onRowTapped(lv_event_t *e)
-{
-    Screen *self = static_cast<Screen *>(lv_event_get_user_data(e));
-    lv_obj_t *row = lv_event_get_target(e);
-    for (int i = 0; i < MENU_ROWS; i++) {
-        if (self->menuRows[i] == row) {
-            self->tappedRow = i;
-        }
-    }
-}
-
-int Screen::takeTappedRow()
-{
-    int row = tappedRow;
-    tappedRow = -1;
-    return row;
-}
-
 void Screen::createMenu()
 {
     menuPanel = lv_obj_create(lv_layer_top());
@@ -364,9 +346,6 @@ void Screen::createMenu()
         lv_obj_set_style_pad_ver(row, 2, LV_PART_MAIN);
         lv_obj_set_style_radius(row, 4, LV_PART_MAIN);
         lv_obj_set_style_bg_color(row, lv_color_hex(0xE8732C), LV_PART_MAIN);
-        // Tocavel: so chega aqui com o toque ligado (Touch devolve "solto" quando desligado).
-        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(row, onRowTapped, LV_EVENT_CLICKED, this);
         menuRows[i] = row;
     }
 

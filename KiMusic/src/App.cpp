@@ -27,8 +27,9 @@ void App::begin()
     powerButton.begin();
     fnButton.begin();
     ignorePower = digitalRead(Config::PIN_POWER) == LOW;   // ainda segurando o aperto que ligou
-    pinMode(Config::PIN_FN_LED, OUTPUT);
-    digitalWrite(Config::PIN_FN_LED, LOW);
+    ledcSetup(Config::LED_LEDC_CHANNEL, 5000, 8);
+    ledcAttachPin(Config::PIN_LED, Config::LED_LEDC_CHANNEL);
+    ledcWrite(Config::LED_LEDC_CHANNEL, LED_ON);
 
     // Prioridade acima do loop (1): le os botoes no horario mesmo com a tela ocupada.
     xTaskCreatePinnedToCore(inputTask, "input", 3072, this, 2, nullptr, 1);
@@ -65,14 +66,21 @@ void App::push(Control control, ButtonEvent event, uint32_t now)
 void App::sampleButtons()
 {
     uint32_t now = millis();
-    // FN primeiro: um FN + Play apertados juntos chegam na ordem certa.
+    // FN: chave com trava. O 1o estado estavel (30 ms depois do boot) ja chega como Down se ligada.
     fnButton.poll();
     bool fn = fnButton.isPressed();
     if (fn != fnWasDown) {
         fnWasDown = fn;
         pushKind(Control::Fn, fn ? InputKind::Down : InputKind::Up, now);
     }
-    push(Control::Wheel,    wheelClick.poll(),     now);
+    // Coroa: Down antes dos outros botoes (coroa + Play na ordem certa); Up depois do
+    // Click/HoldRelease, para o InputRouter saber se ela foi modificador.
+    push(Control::Wheel, wheelClick.poll(), now);
+    bool wheelDown = wheelClick.isPressed();
+    if (wheelDown != wheelWasDown) {
+        wheelWasDown = wheelDown;
+        pushKind(Control::Wheel, wheelDown ? InputKind::Down : InputKind::Up, now);
+    }
     push(Control::Previous, previousButton.poll(), now);
     push(Control::Play,     playButton.poll(),     now);
     push(Control::Next,     nextButton.poll(),     now);
@@ -108,23 +116,14 @@ bool App::poll(uint32_t nowMs)
     router.rotate(steps, nowMs);
     router.update(nowMs);
     player.update(nowMs);   // a musica continua andando com o menu aberto ou a tela apagada
-    updateLed(nowMs);
     return count > 0 || steps != 0;
 }
 
-void App::updateLed(uint32_t now)
+void App::updateLed(uint32_t now, bool batteryLow)
 {
-    if (router.takeLedBlink()) {
-        blinkStart = now | 1;   // nunca 0
+    uint8_t level = router.isLocked() ? LED_DIM : LED_ON;
+    if (batteryLow && (now / BLINK_MS) % 2) {
+        level = 0;
     }
-    bool on = router.touchEnabled();
-    if (blinkStart) {
-        uint32_t t = now - blinkStart;
-        if (t >= 4 * BLINK_MS) {
-            blinkStart = 0;
-        } else {
-            on = (t / BLINK_MS) % 2 == 0;   // aceso, apagado, aceso, apagado
-        }
-    }
-    digitalWrite(Config::PIN_FN_LED, on ? HIGH : LOW);
+    ledcWrite(Config::LED_LEDC_CHANNEL, level);
 }

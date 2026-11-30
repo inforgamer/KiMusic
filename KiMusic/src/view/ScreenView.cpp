@@ -96,10 +96,10 @@ void ScreenView::modesChanged(ShuffleMode shuffle, RepeatMode repeat)
     screen.setModes(shuffle, repeat);
 }
 
-void ScreenView::controlsChanged(bool locked, bool touch)
+void ScreenView::controlsChanged(bool locked)
 {
-    log_d("Controles: %s, toque %s", locked ? "travados" : "livres", touch ? "ligado" : "desligado");
-    screen.setControls(locked, touch);
+    log_d("Controles: %s", locked ? "travados" : "livres");
+    screen.setControls(locked);
 }
 
 void ScreenView::volumeChanged(int volume)

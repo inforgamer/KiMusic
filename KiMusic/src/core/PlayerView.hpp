@@ -40,9 +40,9 @@ class PlayerView
         // Aviso curto por cima da tela (ex.: "Aleatório: ligado"). Some sozinho.
         virtual void notice(const std::string &text) { (void)text; }
 
-        // Icones da barra de estado: Aleatorio/Repetir (Player) e travado/toque ligado (InputRouter).
+        // Icones da barra de estado: Aleatorio/Repetir (Player) e travado (InputRouter).
         virtual void modesChanged(ShuffleMode shuffle, RepeatMode repeat) { (void)shuffle; (void)repeat; }
-        virtual void controlsChanged(bool locked, bool touch) { (void)locked; (void)touch; }
+        virtual void controlsChanged(bool locked) { (void)locked; }
 
         // ---- Menu ----
 

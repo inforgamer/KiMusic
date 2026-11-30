@@ -56,7 +56,7 @@ class FakeView : public PlayerView
         int volume = -1;
         std::string lastNotice;
         int notices = 0;
-        bool locked = false, touch = false;
+        bool locked = false;
         ShuffleMode shuffle = ShuffleMode::Off;
         RepeatMode repeat = RepeatMode::Off;
         bool menuOpen = false;
@@ -75,7 +75,7 @@ class FakeView : public PlayerView
         void volumeChanged(int v) override { volume = v; }
         void notice(const std::string &t) override { lastNotice = t; notices++; }
         void modesChanged(ShuffleMode s, RepeatMode r) override { shuffle = s; repeat = r; }
-        void controlsChanged(bool l, bool t) override { locked = l; touch = t; }
+        void controlsChanged(bool l) override { locked = l; }
         void menuChanged(const std::string &t, const std::vector<std::string> &rows, int sel) override
         {
             menuOpen = true; menuTitle = t; menuRows = rows; menuSelected = sel;
@@ -952,7 +952,9 @@ struct RouterRig
     void ev(Control c, InputKind k) { r.handle({c, k, now}); }
     void click(Control c) { ev(c, InputKind::Click); }
     void wait(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 10) { now += 10; r.update(now); } }
-    void fnTap() { ev(Control::Fn, InputKind::Down); now += 100; ev(Control::Fn, InputKind::Up); }
+    // Coroa: Down ao apertar; ao soltar chega o Click (ou HoldRelease) e depois o Up, como no App.
+    void wheelDown() { ev(Control::Wheel, InputKind::Down); }
+    void wheelUp(InputKind release = InputKind::Click) { ev(Control::Wheel, release); ev(Control::Wheel, InputKind::Up); }
 };
 
 static void testRouterPlayer()
@@ -979,67 +981,92 @@ static void testRouterPlayer()
     g.click(Control::Play);
     CHECK_EQ(g.p.isPlaying(), true);
 
-    g.click(Control::Wheel);                   // clique da roda abre o menu
+    g.wheelDown();                             // clique da coroa abre o menu
+    g.wheelUp();
     CHECK_EQ(g.m.isOpen(), true);
-    CHECK_EQ(g.view.touch, true);              // toque ligado com o menu aberto
     g.r.rotate(+2, g.now);
     CHECK_EQ(g.m.selected(), 2);               // roda move a selecao
     CHECK_EQ(g.p.volume(), Player::VOLUME_DEFAULT + 3);   // e nao mexe no volume
     g.click(Control::Play);                    // Play fecha o menu
     CHECK_EQ(g.m.isOpen(), false);
     CHECK_EQ(g.p.isPlaying(), true);           // sem pausar
-    CHECK_EQ(g.view.touch, false);
 
-    g.ev(Control::Wheel, InputKind::Hold);     // segurar a roda: lista de musicas
+    g.wheelDown();                             // segurar a coroa 1 s...
+    g.ev(Control::Wheel, InputKind::Hold);
+    CHECK_EQ(g.m.isOpen(), false);             // ...ainda nada (pode virar modificador)
+    g.wheelUp(InputKind::HoldRelease);         // ao soltar: lista de musicas
     CHECK_EQ(g.m.page() == Menu::Page::Tracks, true);
 }
 
-static void testRouterFn()
+static void testRouterCombos()
 {
-    std::printf("Router: FN liga o toque, combinacoes, brilho e trava\n");
+    std::printf("Router: coroa segurada + botao = atalhos e brilho\n");
     RouterRig g;
-    g.fnTap();
-    CHECK_EQ(g.r.touchEnabled(), true);
-    g.r.update(g.now);
-    CHECK_EQ(g.view.touch, true);
-    g.wait(InputRouter::TOUCH_MS + 50);
-    CHECK_EQ(g.r.touchEnabled(), false);       // apaga sozinho depois de 10 s
-    CHECK_EQ(g.view.touch, false);
-
-    g.ev(Control::Fn, InputKind::Down);        // FN + Play = aleatorio
+    g.wheelDown();                             // coroa + Play = aleatorio
     g.click(Control::Play);
     CHECK_EQ(g.p.shuffle() == ShuffleMode::Playlist, true);
     CHECK_EQ(g.p.isPlaying(), false);          // nao deu Play
-    CHECK_EQ(g.r.takeLedBlink(), true);
-    g.click(Control::Next);                    // FN + Proxima = Repetir
+    g.click(Control::Next);                    // coroa + Proxima = Repetir
     CHECK_EQ(g.p.repeat() == RepeatMode::All, true);
     CHECK_EQ(g.view.lastNotice, std::string("Repetir: Todas"));
-    g.click(Control::Previous);                // FN + Anterior = Favoritar
+    CHECK_EQ(g.p.trackIndex(), (size_t)0);     // e nao trocou de faixa
+    g.click(Control::Previous);                // coroa + Anterior = Favoritar
     CHECK_EQ(g.cat.favorites.size(), (size_t)1);
     int level = g.dev.level;
-    g.r.rotate(+2, g.now);                     // FN + roda = brilho
+    g.r.rotate(+2, g.now);                     // coroa segurada + girar = brilho
     CHECK_EQ(g.dev.level, std::min(100, level + 10));
     CHECK_EQ(g.p.volume(), Player::VOLUME_DEFAULT);
     int saves = g.dev.saves;
-    g.now += 50;
-    g.ev(Control::Fn, InputKind::Up);
-    CHECK_EQ(g.dev.saves, saves + 1);          // brilho gravado ao soltar o FN
-    CHECK_EQ(g.r.touchEnabled(), false);       // FN usado como modificador nao liga o toque
+    g.wheelUp();
+    CHECK_EQ(g.dev.saves, saves + 1);          // brilho gravado ao soltar a coroa
+    CHECK_EQ(g.m.isOpen(), false);             // coroa usada como modificador nao abre o menu
 
-    g.ev(Control::Fn, InputKind::Down);        // FN segurado 3 s: trava
-    g.wait(InputRouter::FN_LOCK_MS + 50);
-    g.ev(Control::Fn, InputKind::Up);
+    g.wheelDown();                             // segurou 1 s, usou e soltou: nem a lista abre
+    g.ev(Control::Wheel, InputKind::Hold);
+    g.click(Control::Play);
+    g.wheelUp(InputKind::HoldRelease);
+    CHECK_EQ(g.m.isOpen(), false);
+    CHECK_EQ(g.p.shuffle() == ShuffleMode::Off, true);
+
+    g.wheelDown();                             // proximo clique da coroa volta ao normal
+    g.wheelUp();
+    CHECK_EQ(g.m.isOpen(), true);
+    g.wheelDown();                             // menu aberto: coroa segurada nao faz atalho
+    g.click(Control::Play);
+    CHECK_EQ(g.m.isOpen(), false);             // Play fecha o menu
+    CHECK_EQ(g.p.shuffle() == ShuffleMode::Off, true);
+}
+
+static void testRouterLock()
+{
+    std::printf("Router: FN deslizante trava; so Energia e FN funcionam\n");
+    RouterRig g;
+    g.ev(Control::Fn, InputKind::Down);        // FN ligada (tambem e o que chega no boot)
     CHECK_EQ(g.r.isLocked(), true);
     CHECK_EQ(g.view.locked, true);
-    size_t track = g.p.trackIndex();
-    g.click(Control::Next);
-    g.r.rotate(+5, g.now);
-    CHECK_EQ(g.p.trackIndex(), track);         // travado: nada responde
     CHECK_EQ(g.view.lastNotice, std::string("Travado"));
-    g.ev(Control::Fn, InputKind::Down);
-    g.wait(InputRouter::FN_LOCK_MS + 50);
-    g.ev(Control::Fn, InputKind::Up);
-    CHECK_EQ(g.r.isLocked(), false);           // segurar de novo destrava
+    size_t track = g.p.trackIndex();
+    int volume = g.p.volume();
+    g.click(Control::Next);
+    g.click(Control::Play);
+    g.r.rotate(+5, g.now);
+    g.wheelDown();
+    g.click(Control::Play);                    // nem atalho com a coroa
+    g.wheelUp();
+    CHECK_EQ(g.p.trackIndex(), track);         // travado: nada responde
+    CHECK_EQ(g.p.isPlaying(), false);
+    CHECK_EQ(g.p.volume(), volume);
+    CHECK_EQ(g.p.shuffle() == ShuffleMode::Off, true);
+    CHECK_EQ(g.m.isOpen(), false);
+    g.click(Control::Power);                   // Energia funciona travado
+    CHECK_EQ(g.dev.screenIsOff, true);
+    g.click(Control::Power);
+    g.ev(Control::Fn, InputKind::Up);          // FN desligada: livre
+    CHECK_EQ(g.r.isLocked(), false);
+    CHECK_EQ(g.view.locked, false);
+    CHECK_EQ(g.view.lastNotice, std::string("Destravado"));
+    g.click(Control::Next);
+    CHECK_EQ(g.p.trackIndex(), (size_t)1);
 }
 
 static void testRouterPower()
@@ -1136,7 +1163,8 @@ int main()
     testMenuPlaylists();
     testMenuSettings();
     testRouterPlayer();
-    testRouterFn();
+    testRouterCombos();
+    testRouterLock();
     testRouterPower();
 
     std::printf(testFailures() ? "\n%d FALHA(S)\n" : "\nTodos os testes passaram.\n", testFailures());

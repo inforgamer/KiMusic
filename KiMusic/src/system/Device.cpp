@@ -107,6 +107,7 @@ void Device::update(uint32_t nowMs)
     lastBatteryMs = nowMs;
 
     int percent = FuelGauge::percent();
+    battery = percent;
     screen.setBattery(percent);
     if (percent >= 0 && percent < Config::BATTERY_SHUTDOWN_PERCENT) {
         log_w("Bateria em %d%%: desligando", percent);

@@ -14,27 +14,28 @@
 namespace Config
 {
     // ---- Controles (funcao -> pino). Todos ligados ao GND, com pull-up interno. ----
-    // [DECISAO] ordem fisica na borda de cima. Opcao 1 (deitado, esq.->dir.):
-    // FN, Anterior, Play, Proxima, Energia, Roda. Opcao 2 (HiBy M500): FN, Proxima,
-    // Play, Anterior, Energia, Roda. Os pinos nao mudam: so a posicao na carcaca.
-    constexpr uint8_t PIN_WHEEL_A     = 6;    // roda (encoder) A / CLK
-    constexpr uint8_t PIN_WHEEL_B     = 7;    // roda (encoder) B / DT
-    constexpr uint8_t PIN_WHEEL_CLICK = 16;   // clique da roda
-    constexpr uint8_t PIN_POWER       = 5;    // chave de energia com mola (tem que ser o 5: acorda do deep sleep)
+    // Ordem fisica na borda de cima (carcaca v2.1, como a HiBy M500), da esquerda:
+    // FN, Proxima, Play, Anterior, Energia, coroa.
+    constexpr uint8_t PIN_WHEEL_A     = 6;    // coroa (encoder EC11) A / CLK
+    constexpr uint8_t PIN_WHEEL_B     = 7;    // coroa B / DT
+    constexpr uint8_t PIN_WHEEL_CLICK = 16;   // clique da coroa
+    constexpr uint8_t PIN_POWER       = 5;    // Energia: deslizante com mola (tem que ser o 5: acorda do deep sleep)
     constexpr uint8_t PIN_PREVIOUS    = 18;
     constexpr uint8_t PIN_PLAY        = 17;
     constexpr uint8_t PIN_NEXT        = 8;
-    constexpr uint8_t PIN_FN          = 4;    // FN momentanea
+    constexpr uint8_t PIN_FN          = 4;    // FN: deslizante com trava (LOW = controles travados)
     constexpr uint8_t PIN_UI_TOGGLE   = 0;    // botao BOOT da DevKitC: troca a fita A <-> B (depuracao)
-    constexpr uint8_t PIN_FN_LED      = 38;   // [DECISAO] 38 na DevKitC v1.0 (LED RGB no 48), 48 na v1.1 (RGB no 38)
+    // LED na faixa de luz da Energia: aceso = ligado, fraco = travado, pisca = bateria fraca.
+    // 48 na DevKitC v1.1 (o LED RGB da placa fica no 38).
+    constexpr uint8_t PIN_LED         = 48;
 
-    // ---- I2C: toque capacitivo (FT6206/FT6336, 0x38) + medidor de bateria (MAX17048, 0x36) ----
+    // ---- I2C: medidor de bateria (MAX17048, 0x36) ----
     constexpr uint8_t PIN_I2C_SDA     = 47;
     constexpr uint8_t PIN_I2C_SCL     = 2;
     constexpr uint32_t I2C_HZ         = 400000;
 
     // ---- Energia ----
-    constexpr uint8_t PIN_MODULES_POWER = 1;  // gate do MOSFET canal P do 3V3 de tela/SD/DAC/amp/toque (LOW = ligado)
+    constexpr uint8_t PIN_MODULES_POWER = 1;  // gate do MOSFET canal P do 3V3 de tela/SD/DAC/amp (LOW = ligado)
 
     // ---- Outros ----
     constexpr uint8_t PIN_SD_CS     = 15;   // SD divide o SPI com o display
@@ -54,7 +55,7 @@ namespace Config
     constexpr uint32_t WHEEL_HOLD_MS    = 1000;   // segurar o clique da roda
     constexpr uint32_t SEEK_HOLD_MS     = 500;    // segurar Anterior/Proxima comeca a avancar
     constexpr uint32_t SEEK_REPEAT_MS   = 300;    // e avanca de novo a cada
-    constexpr uint32_t POWER_HOLD_MS    = 2000;   // segurar a chave: liga (desligado) / desliga (ligado)
+    constexpr uint32_t POWER_HOLD_MS    = 2000;   // segurar a Energia deslizada: liga (desligado) / desliga (ligado)
 
     // ---- Economia de energia ----
     constexpr uint32_t SCREEN_DIM_MS      = 10000;   // sem mexer: escurece (0 = nunca)
@@ -72,12 +73,14 @@ namespace Config
     // ---- Bateria ----
     constexpr uint32_t BATTERY_PERIOD_MS = 30000;   // le o MAX17048 a cada 30 s
     constexpr int BATTERY_SHUTDOWN_PERCENT = 5;     // abaixo disso: avisa e desliga salvando
+    constexpr int BATTERY_LOW_PERCENT = 15;         // ate aqui: LED pisca
 
     // ---- Diversos ----
     constexpr uint32_t SERIAL_BAUD  = 115200;
     constexpr uint32_t HEALTH_LOG_MS = 600000;    // heap, PSRAM, underruns, carga e SPI no log (teste longo)
     // Nivel do log: CORE_DEBUG_LEVEL no platformio.ini
     constexpr uint8_t BACKLIGHT_LEDC_CHANNEL = 7;  // canal PWM (LEDC) da luz de fundo
+    constexpr uint8_t LED_LEDC_CHANNEL = 6;        // canal PWM do LED (aceso fraco = travado)
 
     // ---- Cartao SD ----
     constexpr const char *MUSIC_FOLDER    = "/music";      // MP3 tocados (com subpastas)

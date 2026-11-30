@@ -4,7 +4,7 @@
 //  Unica classe que mexe no display. O que ela desenha:
 //    - tela de musica: a fita cassete (view/Cassette, variantes A e B)
 //    - capa: decodificada em COVER_SIZE e reduzida a metade para a etiqueta da fita
-//    - menu sobreposto (linhas tocaveis quando o toque esta ligado)
+//    - menu sobreposto
 //    - aviso curto (toast) e mensagem de tela cheia
 //    - brilho da luz de fundo (PWM no pino LED)
 //
@@ -46,7 +46,7 @@ class Screen
         void setStatus(bool playing);
         void setBattery(int percent);        // -1 = sem medidor
         void setModes(ShuffleMode shuffle, RepeatMode repeat);
-        void setControls(bool locked, bool touch);
+        void setControls(bool locked);
         void toggleLayout() { cassette.toggleVariant(); }   // depuracao: fita A <-> B
         void showNotice(const char *text);   // aviso curto embaixo, some sozinho
 
@@ -59,7 +59,6 @@ class Screen
         // rows[0..count) sao as linhas visiveis; selected e a linha destacada (-1 = nenhuma).
         void showMenu(const char *title, const char *const *rows, int count, int selected);
         void hideMenu();
-        int takeTappedRow();                 // linha tocada desde a ultima chamada (-1 = nenhuma)
 
     private:
 #ifdef KIMUSIC_TELA_35
@@ -94,10 +93,8 @@ class Screen
         lv_obj_t *menuPanel = nullptr;
         lv_obj_t *menuTitle = nullptr;
         lv_obj_t *menuRows[MENU_ROWS] = {};
-        volatile int tappedRow = -1;
 
         void createMenu();
-        static void onRowTapped(lv_event_t *e);
 
         static void flushDisplay(lv_disp_drv_t *disp, const lv_area_t *area, lv_color_t *color);
         static void toDisplayText(const char *utf8, char *out, size_t size);

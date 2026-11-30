@@ -31,7 +31,7 @@ class ScreenView : public PlayerView
         void volumeChanged(int volume) override;
         void notice(const std::string &text) override;
         void modesChanged(ShuffleMode shuffle, RepeatMode repeat) override;
-        void controlsChanged(bool locked, bool touch) override;
+        void controlsChanged(bool locked) override;
         void menuChanged(const std::string &title, const std::vector<std::string> &rows,
                          int selectedRow) override;
         void menuClosed() override;

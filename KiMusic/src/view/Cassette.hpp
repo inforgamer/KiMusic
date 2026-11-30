@@ -16,7 +16,7 @@
 //    - fita enrolada ........ o carretel da esquerda esvazia e o da direita enche
 //    - janela ............... tempo decorrido e porcentagem; em pausa o tempo pisca
 //    - cabecote (A) ......... trapezio com os furos, como numa fita de verdade
-//    - barra de estado ...... Play/Pause, Aleatorio, Repetir, HOLD, toque, bateria
+//    - barra de estado ...... Play/Pause, Aleatorio, Repetir, HOLD, bateria
 //    - volume ............... painel com icone, barra e numero; some 1 s depois
 //
 //  Construida em codigo (nao no SquareLine): o SquareLine nao faz animacao propria.
@@ -54,7 +54,7 @@ class Cassette
         void setVolume(int volume, uint32_t nowMs);
         void setBattery(int percent);      // -1 = sem medidor (esconde)
         void setModes(ShuffleMode shuffle, RepeatMode repeat);
-        void setControls(bool locked, bool touch);
+        void setControls(bool locked);
         void setAwake(bool on) { awake = on; }   // tela apagada: para a animacao
 
         // Capa: thumbnail THUMB x THUMB (RGB565, bytes ja trocados para o LVGL).
@@ -108,7 +108,7 @@ class Cassette
         int batteryPercent = -1;
         ShuffleMode shuffleMode = ShuffleMode::Off;
         RepeatMode repeatMode = RepeatMode::Off;
-        bool controlsLocked = false, controlsTouch = false;
+        bool controlsLocked = false;
         bool thumbShown = false;
 
         bool playing = false;

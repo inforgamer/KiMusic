@@ -23,7 +23,6 @@
 //    clique da roda  -> select()     escolhe o item
 //    Anterior        -> back()       volta uma pagina
 //    Play/Pause      -> close()      fecha de qualquer pagina
-//    toque na linha  -> selectRow()  escolhe a linha tocada
 //
 //  So VISIBLE_ROWS linhas sao enviadas a PlayerView por vez: a lista rola
 //  em volta do item selecionado. Assim a memoria usada pela tela nao cresce
@@ -90,7 +89,6 @@ class Menu
         void open();               // abre na pagina principal
         void openTracks();         // abre direto na lista de musicas (na musica atual)
         void close();
-        void selectRow(int row);   // toque: escolhe a linha visivel 'row' (0..VISIBLE_ROWS-1)
 
         // Adiciona a musica atual nas Favoritas e devolve o aviso para a tela.
         std::string addFavorite();

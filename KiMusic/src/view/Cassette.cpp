@@ -325,7 +325,7 @@ void Cassette::build()
     setVolume(volumeValueNow, 0);
     setBattery(batteryPercent);
     setModes(shuffleMode, repeatMode);
-    setControls(controlsLocked, controlsTouch);
+    setControls(controlsLocked);
     showThumb(thumbShown);
 }
 
@@ -513,11 +513,10 @@ void Cassette::setModes(ShuffleMode shuffle, RepeatMode repeat)
     lv_label_set_text(modesLabel, buf);
 }
 
-void Cassette::setControls(bool locked, bool touch)
+void Cassette::setControls(bool locked)
 {
     controlsLocked = locked;
-    controlsTouch = touch;
-    lv_label_set_text(controlsLabel, locked ? "HOLD" : touch ? LV_SYMBOL_EDIT " toque" : "");
+    lv_label_set_text(controlsLabel, locked ? "HOLD" : "");
 }
 
 void Cassette::showThumb(bool visible)
