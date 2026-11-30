@@ -23,7 +23,11 @@
 class TrackList : public TrackSource
 {
     public:
+#ifdef BOARD_HAS_PSRAM
+        static constexpr size_t MAX_TRACKS = 1000;  // ~70 bytes de RAM interna por caminho (ver heap no log)
+#else
         static constexpr size_t MAX_TRACKS = 500;   // ~70 bytes de RAM por caminho
+#endif
 
         TrackList(fs::FS &fs, const char *coverFolder);
 

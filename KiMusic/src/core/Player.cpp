@@ -90,6 +90,23 @@ void Player::setShuffle(ShuffleMode mode, const TrackSource *all)
     notifyModes();
 }
 
+bool Player::resume(const std::string &path, uint32_t seconds)
+{
+    for (size_t i = 0; source && !path.empty() && i < source->count(); i++) {
+        if (source->path(i) != path) {
+            continue;
+        }
+        playing = false;
+        buildOrder(i);
+        loadAt(position);
+        elapsedSeconds = seconds < info.duration ? seconds : 0;   // o Play abre o audio nessa posicao
+        notifyProgress();
+        notifyStatus();
+        return true;
+    }
+    return false;
+}
+
 void Player::setSource(const TrackSource &src, size_t startIndex, bool play)
 {
     if (src.count() == 0) {

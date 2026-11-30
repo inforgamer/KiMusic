@@ -13,6 +13,9 @@ static constexpr const char *KEY_BRIGHTNESS  = "brightness";
 static constexpr const char *KEY_VOLUME      = "volume";
 static constexpr const char *KEY_REPEAT      = "repeat";
 static constexpr const char *KEY_REPLAYGAIN  = "replaygain";
+static constexpr const char *KEY_SHUFFLE     = "shuffle";
+static constexpr const char *KEY_TRACK       = "track";      // caminho da musica
+static constexpr const char *KEY_POSITION    = "position";   // segundos
 
 Device::Device(Screen &s, Player &p, AudioBackend &a, uint8_t buttonPin, uint8_t usbExit)
     : screen(s), player(p), audio(a), powerButtonPin(buttonPin), usbExitPin(usbExit) {}
@@ -43,6 +46,20 @@ void Device::begin()
                   replayGainName(player.replayGain()));
 }
 
+void Device::resume()
+{
+    uint8_t shuffle = prefs.getUChar(KEY_SHUFFLE, (uint8_t)ShuffleMode::Off);
+    if (shuffle <= (uint8_t)ShuffleMode::All) {
+        player.setShuffle((ShuffleMode)shuffle);   // a lista do boot ja e a geral
+    }
+    String track = prefs.getString(KEY_TRACK, "");
+    uint32_t pos = prefs.getUInt(KEY_POSITION, 0);
+    if (player.resume(track.c_str(), pos)) {
+        Serial.printf("Retomando %s em %u s\r\n", track.c_str(), (unsigned)player.elapsed());
+    }
+    savedTrack = player.trackIndex();
+}
+
 void Device::setBrightness(int percent)
 {
     if (percent < BRIGHTNESS_MIN) percent = BRIGHTNESS_MIN;
@@ -65,6 +82,16 @@ void Device::activity(uint32_t nowMs)
 
 void Device::update(uint32_t nowMs)
 {
+    // Retomar: grava ao trocar de musica, ao pausar e a cada RESUME_SAVE_MS tocando.
+    bool playing = player.isPlaying();
+    if (player.trackIndex() != savedTrack || (savedPlaying && !playing) ||
+        (playing && nowMs - savedAt >= Config::RESUME_SAVE_MS)) {
+        saveSettings();
+        savedTrack = player.trackIndex();
+        savedAt = nowMs;
+    }
+    savedPlaying = playing;
+
     uint32_t idle = nowMs - lastActivity;
     if (!screenIsOff && Config::SCREEN_OFF_MS && idle >= Config::SCREEN_OFF_MS) {
         screenOff();
@@ -137,6 +164,14 @@ void Device::saveSettings()
     prefs.putUChar(KEY_VOLUME, (uint8_t)player.volume());
     prefs.putUChar(KEY_REPEAT, (uint8_t)player.repeat());
     prefs.putUChar(KEY_REPLAYGAIN, (uint8_t)player.replayGain());
+    prefs.putUChar(KEY_SHUFFLE, (uint8_t)player.shuffle());
+    if (player.trackCount() > 0) {
+        std::string path = player.tracks().path(player.trackIndex());
+        if (!path.empty()) {   // demo (sem SD) nao tem arquivo
+            prefs.putString(KEY_TRACK, path.c_str());
+            prefs.putUInt(KEY_POSITION, player.elapsed());
+        }
+    }
 }
 
 void Device::powerOff()

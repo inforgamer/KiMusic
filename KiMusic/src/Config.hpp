@@ -61,6 +61,7 @@ namespace Config
     constexpr int SCREEN_DIM_PERCENT      = 10;      // brilho escurecido
     constexpr uint32_t SCREEN_OFF_CPU_MHZ = 80;      // tela apagada; se o log mostrar underrun, use 160
     constexpr uint32_t CPU_MHZ            = 240;
+    constexpr uint32_t RESUME_SAVE_MS     = 30000;   // tocando: grava musica e posicao (NVS) a cada
 
     // ---- Bateria ----
     constexpr uint32_t BATTERY_PERIOD_MS = 30000;   // le o MAX17048 a cada 30 s

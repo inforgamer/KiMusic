@@ -4,7 +4,9 @@
 //  Implementa DeviceControl (usado pelo Menu e pelo InputRouter): brilho, apagar
 //  a tela (a musica continua) e desligar. Tambem guarda os ajustes na memoria
 //  flash (NVS, biblioteca Preferences), para voltarem iguais ao ligar:
-//    brilho, volume, Repetir e ReplayGain (gravados em saveSettings(), nunca a cada passo).
+//    brilho, volume, Repetir, Aleatorio, ReplayGain e a musica/posicao atual
+//    (gravados em saveSettings(): ao pausar, trocar de musica, desligar e a cada
+//    Config::RESUME_SAVE_MS tocando; nunca a cada segundo, para nao gastar a flash).
 //  E mostra a bateria (medidor MAX17048 no I2C) e liga o modo USB.
 // =============================================================================
 #ifndef SYSTEM_DEVICE_HPP
@@ -27,6 +29,9 @@ class Device : public DeviceControl
         // Le os ajustes salvos e aplica brilho, volume e Repetir.
         // Chamar depois de screen.init() e antes de player.begin().
         void begin();
+
+        // Volta para a musica e a posicao gravadas (pausado). Chamar depois de player.begin().
+        void resume();
 
         // Chamar no loop: le a bateria a cada Config::BATTERY_PERIOD_MS e desliga se acabar;
         // sem mexer por Config::SCREEN_DIM_MS escurece e por SCREEN_OFF_MS apaga a tela.
@@ -59,6 +64,9 @@ class Device : public DeviceControl
         uint32_t lastBatteryMs = 0;
         bool cardChanged = false;
         uint32_t lastActivity = 0;
+        size_t savedTrack = (size_t)-1;   // ultima musica gravada (troca -> grava)
+        bool savedPlaying = false;
+        uint32_t savedAt = 0;
         bool dimmed = false;
         Preferences prefs;
         int brightnessPercent = BRIGHTNESS_DEFAULT;

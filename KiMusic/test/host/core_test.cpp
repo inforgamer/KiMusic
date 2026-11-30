@@ -392,6 +392,28 @@ static void testAudioPlayback()
     CHECK_EQ(audio.starts, 2);
 }
 
+static void testResume()
+{
+    std::printf("Retomar: mesma musica e posicao, pausado\n");
+    FakeSource src({100, 200, 300}, "Faixa ", true);
+    FakeView view;
+    FakeAudio audio;
+    Player p(view);
+    p.setAudio(&audio);
+    uint32_t now = 0;
+    p.begin(src, now);
+    CHECK_EQ(p.resume("/music/Faixa 2.mp3", 42), true);
+    CHECK_EQ(p.trackIndex(), (size_t)1);
+    CHECK_EQ(p.elapsed(), 42u);
+    CHECK_EQ(p.isPlaying(), false);
+    CHECK_EQ(audio.starts, 0);
+    p.togglePlay();
+    CHECK_EQ(audio.startedAt, 42u);                // o Play abre o audio na posicao gravada
+    CHECK_EQ(p.resume("/music/Sumiu.mp3", 5), false);
+    CHECK_EQ(p.resume("/music/Faixa 1.mp3", 500), true);
+    CHECK_EQ(p.elapsed(), 0u);                     // alem do fim: do comeco
+}
+
 static void testAudioGapless()
 {
     std::printf("Audio: gapless (backend troca sozinho; o Player so atualiza)\n");
@@ -1080,6 +1102,7 @@ int main()
     testRepeatModes();
     testInvalidTrack();
     testAudioPlayback();
+    testResume();
     testAudioGapless();
     testAudioSeek();
     testAudioError();

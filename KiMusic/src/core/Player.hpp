@@ -59,6 +59,10 @@ class Player
         void previous();                 // volta ao inicio se ja tocou > RESTART_THRESHOLD
         void playTrack(size_t index);    // indice da lista atual: carrega e da Play
 
+        // Volta para a musica 'path' da lista atual, pausada em 'seconds' (ligar o aparelho).
+        // false se a musica nao esta mais na lista.
+        bool resume(const std::string &path, uint32_t seconds);
+
         // Troca a lista (ex.: playlist escolhida no menu) e toca a partir de startIndex.
         void setSource(const TrackSource &source, size_t startIndex, bool play);
 

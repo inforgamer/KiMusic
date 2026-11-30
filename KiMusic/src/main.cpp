@@ -107,6 +107,10 @@ void setup()
     bool hasMusic = initSD();
     device.begin();   // brilho, volume e Repetir salvos
     player.begin(library(hasMusic), millis());
+    device.resume();  // mesma musica e posicao de quando desligou (pausado)
+
+    Serial.printf("Pronto em %lu ms | heap livre %u | PSRAM livre %u\r\n",
+                  millis(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getFreePsram());
 }
 
 void loop()
@@ -136,6 +140,7 @@ void loop()
     if (device.takeCardChanged()) {   // voltou do modo USB: remonta o SD (o FAT em cache esta velho)
         SD.end();
         player.begin(library(initSD()), millis());
+        device.resume();
         screen.hideMessage();
         app.discardInput();   // o aperto que saiu do modo USB nao vale como comando
     }

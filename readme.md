@@ -88,7 +88,7 @@ Menu
 * **Bateria:** a porcentagem aparece na tela (medidor MAX17048, lido a cada 30 s). Abaixo de 5% o player avisa e desliga sozinho. No Wokwi não há medidor: a bateria não aparece.
 * **Aleatório Playlist:** embaralha a lista atual. **Geral:** passa para todas as músicas do SD e embaralha.
 * **Repetir Desligado:** no fim da lista volta para a primeira música e pausa. **Todas:** continua tocando. **Uma:** repete a atual.
-* Brilho, volume, Repetir e ReplayGain ficam salvos e voltam iguais ao ligar.
+* Brilho, volume, Repetir, Aleatório e ReplayGain ficam salvos e voltam iguais ao ligar; o player volta pausado na mesma música e posição.
 * **Economia:** sem mexer, a tela escurece em 10 s e apaga em 30 s (a música continua; `Config::SCREEN_DIM_MS` / `SCREEN_OFF_MS`). Com a tela apagada a CPU cai para 80 MHz e a tela para de ser desenhada.
 * **Capas:** JPEG (comum ou progressivo) e PNG, embutidas no MP3 ou em `/cover/<nome da música>.jpg|.jpeg|.png`. JPEG progressivo aparece mais quadriculado; PNG entrelaçado, de 16 bits ou com mais de 1500 px de largura não aparece.
 * **Baixar capas que faltam:** na pasta `KiMusic`, rode `python tools/fetch_covers.py` (ou passe a pasta do cartão: `python tools/fetch_covers.py E:\`). Para cada MP3 sem capa, ele busca artista + título no iTunes e salva `cover/<nome>.jpg` em 140×140, o tamanho da tela. O primeiro resultado da busca pode ser a capa errada: apague o `.jpg` e ajuste a tag ou o nome para tentar de novo.
@@ -97,7 +97,7 @@ Menu
 ### Cartão SD
 
 ```
-/music/**/*.mp3 e *.flac         músicas, também em subpastas (ordem alfabética, até 500); FLAC sai em 16 bits
+/music/**/*.mp3 e *.flac         músicas, também em subpastas (ordem alfabética, até 500; 1000 na N16R8); FLAC sai em 16 bits
 /cover/<nome da música>.jpg     capa (.jpg, .jpeg ou .png), se o MP3 não tiver uma embutida
 /playlists/<nome>.m3u           playlists (uma música por linha)
 /playlists/Favoritas.m3u        criada pelo "Favoritar música"
