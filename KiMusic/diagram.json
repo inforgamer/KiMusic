@@ -73,14 +73,11 @@
       }
     },
     {
-      "type": "wokwi-pushbutton",
+      "type": "wokwi-slide-switch",
       "id": "btn_fn",
       "top": 380.6,
       "left": 230.4,
-      "attrs": {
-        "color": "black",
-        "label": "FN"
-      }
+      "attrs": {}
     },
     {
       "type": "wokwi-led",
@@ -89,7 +86,7 @@
       "left": 420,
       "attrs": {
         "color": "orange",
-        "label": "FN"
+        "label": "LED"
       }
     },
     {
@@ -358,19 +355,19 @@
       []
     ],
     [
-      "btn_fn:1.l",
+      "btn_fn:2",
       "esp:4",
       "gray",
       []
     ],
     [
-      "btn_fn:2.l",
+      "btn_fn:3",
       "esp:GND.1",
       "black",
       []
     ],
     [
-      "esp:38",
+      "esp:48",
       "r_fn:1",
       "orange",
       []
