@@ -1,6 +1,6 @@
 # Mapeamento de Pinos - ESP32-S3
 
-## 📺 1. Tela ILI9341 (Display)
+## 📺 1. Tela ILI9341 2,8" ou ST7796 3,5" (mesmos pinos)
 
 | Pino da Tela | Pino no ESP32-S3 |
 | :--- | :--- |
@@ -11,9 +11,11 @@
 | **SCK** | 12 |
 | **MISO** | **não ligar** (ver nota) |
 | **LED** (luz de fundo) | 21 (PWM 25 kHz = brilho) |
-| **VCC** | 3V3 |
+| **VCC** | 3V3 pelo MOSFET do GPIO 1 (ver nota da 3,5") |
 | **GND** | GND |
 
+> **Tela de 3,5" (LCDwiki MSP3525, ST7796, sem toque):** a LCDwiki dá 5,0 V de trabalho para o módulo. **Medir antes:** ligar o VCC em 3,3 V e ver se a imagem e a luz de fundo ficam normais. Se funcionar, fica como está (3V3 chaveado pelo MOSFET do GPIO 1). Se não, o VCC vai para a bateria/5 V por uma segunda chave (ou pelo mesmo MOSFET, se ele passar a chavear a bateria), comandada pelo GPIO 1 (LOW = ligado). Atenção: para desligar, o gate de um MOSFET canal P na bateria tem que subir até a tensão da bateria (até 4,2 V), e o GPIO só chega a 3,3 V. Por isso o gate não pode ir direto no GPIO: use um transistor que puxe o gate para o GND, ou um load switch com pino de enable. O circuito fica para depois da medição. Os sinais continuam em 3,3 V. Sem chave nenhuma, a tela fica ligada na bateria mesmo com o aparelho desligado.
+>
 > **Brilho:** o pino LED agora vai no GPIO 21, controlado por PWM (antes ia direto no 3V3 e não dava para ajustar). Os módulos ILI9341 comuns (placa vermelha) já têm um transistor no pino LED, então o GPIO só fornece o sinal. Se o seu módulo não tiver (o LED puxaria mais de 20 mA do pino), use um transistor NPN (ex.: BC547 + resistor de 1 kΩ na base) entre o GPIO 21 e o LED.
 
 ---
@@ -37,9 +39,9 @@
 
 ---
 
-## 🔄 3. Roda (encoder KY-040 ou roda de volume com clique)
+## 🔄 3. Coroa (encoder EC11 com clique)
 
-| Pino da Roda | Pino no ESP32-S3 |
+| Pino da Coroa | Pino no ESP32-S3 |
 | :--- | :--- |
 | **CLK** (A) | 6 |
 | **DT** (B) | 7 |
@@ -48,36 +50,37 @@
 | **GND** | GND |
 
 > **Filtro:** um capacitor de 10 a 100 nF do CLK ao GND e outro do DT ao GND reduz o repique dos contatos (o firmware já filtra pela tabela de estados, mas ajuda).
+>
+> **Montagem na carcaça v2.1:** o clique da coroa é usado (menu, lista de músicas e atalhos com a coroa segurada): **não corte os pinos do botão**. Como eles batem perto da tela, corte-os a uns 2 mm do corpo e solde fios.
 
 ---
 
-## 🎛️ 4. Botões, FN e LED (layout Walkman)
+## 🎛️ 4. Botões, FN e LED (carcaça v2.1, como a HiBy M500)
 
-Todos os botões ligam o pino ao GND (o firmware usa o pull-up interno).
+Todos ligam o pino ao GND (o firmware usa o pull-up interno). Ordem na borda de cima, da esquerda: **FN, Próxima, Play, Anterior, Energia, coroa**.
 
-| Botão | Pino no ESP32-S3 |
+| Controle | Pino no ESP32-S3 |
 | :--- | :--- |
-| **Energia** (chave/botão lateral) | 5 (também acorda do deep sleep) |
-| **Anterior** | 18 |
-| **Play/Pause** | 17 |
+| **FN** (deslizante com trava: ligada = GND = controles travados) | 4 |
 | **Próxima** | 8 |
-| **FN** | 4 |
-| **LED do FN** (com resistor de 330 Ω para o GND) | 38 (aceso = toque ligado) |
+| **Play/Pause** | 17 |
+| **Anterior** | 18 |
+| **Energia** (deslizante com mola: desliza e volta) | 5 (também acorda do deep sleep) |
+| **LED** (faixa de luz da Energia, com resistor de 330 Ω para o GND) | 48 (aceso = ligado, fraco = travado, pisca = bateria ≤ 15%) |
 
-> O 48 também serve para o LED do FN (é o LED RGB da DevKitC); mude `Config::PIN_FN_LED`.
+> O LED fica no 48 porque na DevKitC-1 v1.1 o LED RGB da placa está no 38. Na v1.0 é o contrário: mude `Config::PIN_LED` para 38.
 
 ---
 
-## 👆 4b. I2C: toque e medidor de bateria
+## 🔋 4b. I2C: medidor de bateria
 
 | Ligação | Pino no ESP32-S3 |
 | :--- | :--- |
 | **SDA** | 47 |
 | **SCL** | 2 |
-| Toque capacitivo **FT6206/FT6336** | endereço 0x38 (RST junto com o da tela, GPIO 14) |
 | Medidor de bateria **MAX17048** | endereço 0x36 |
 
-> Resistores de pull-up de 4,7 kΩ no SDA e no SCL para o 3V3 (muitos módulos já têm). Sem o chip de toque o player funciona só pelos botões; sem o MAX17048 a bateria não aparece.
+> Resistores de pull-up de 4,7 kΩ no SDA e no SCL para o 3V3 (muitos módulos já têm). Sem o MAX17048 a bateria não aparece e o LED não pisca. A tela não tem toque.
 
 ---
 
@@ -111,7 +114,7 @@ Todos os botões ligam o pino ao GND (o firmware usa o pull-up interno).
 
 | Ação | Resultado |
 | :--- | :--- |
-| **Energia** (toque) | Apaga/acende a tela; a música continua |
+| **Energia** (deslizar e soltar) | Apaga/acende a tela; a música continua |
 | **Energia** (segurar 2 s e soltar) | Mostra "Solte para desligar", salva os ajustes e desliga (deep sleep) |
 | Segurar **Energia 2 s** com o aparelho desligado | Liga |
 | Ligar a alimentação ou apertar RESET | Liga direto |

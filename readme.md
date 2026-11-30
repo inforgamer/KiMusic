@@ -34,8 +34,8 @@ O coração do projeto roda em **C++**, focando em controle de baixo nível e pe
 **Hardware Principal:**
 * Microcontrolador: **ESP32-S3 (DevKitC-1)**
 * Interface Visual: **Display ILI9341 2,8" (320x240)** ou **ST7796 3,5" (480x320, LCDwiki MSP3525)**, ver [Tela de 3,5"](#tela-de-35-st7796)
-* Navegação: **roda com clique + Anterior, Play, Próxima, Energia e FN** (layout Walkman)
-* Toque capacitivo **FT6206** e medidor de bateria **MAX17048** (I2C)
+* Navegação: **coroa (EC11) com clique + Próxima, Play, Anterior, Energia (deslizante com mola) e FN (deslizante com trava)**, na ordem da HiBy M500
+* Medidor de bateria **MAX17048** (I2C); a tela não tem toque
 * Armazenamento: **Módulo de Cartão SD**
 * Saída: **DAC PCM5102A (I2S) e conexão P2**
 
@@ -47,22 +47,21 @@ A pinagem completa está em [`KiMusic/Documentação/Pinagem.md`](KiMusic/Docume
 
 | Controle | Tela de música | Menu aberto |
 | :--- | :--- | :--- |
-| **Roda (girar)** | Volume (a barra aparece por 1 s) | Move a seleção (no brilho: ajusta) |
-| **Roda (clique)** | Abre o menu (segurar 1 s: lista de músicas) | Escolhe o item |
+| **Coroa (girar)** | Volume (a barra aparece por 1 s) | Move a seleção (no brilho: ajusta) |
+| **Coroa (clique)** | Abre o menu (segurar 1 s e soltar: lista de músicas) | Escolhe o item |
 | **Anterior** | Volta ao início da música; se ela acabou de começar, vai para a anterior (segurar: −5 s a cada 300 ms) | Volta uma página |
 | **Próxima** | Próxima música (segurar: +5 s a cada 300 ms) | — |
 | **Play/Pause** | Toca / pausa | Fecha o menu |
-| **Energia** | Toque: apaga/acende a tela. Segurar 2 s e soltar: desliga. Desligado, segurar 2 s: liga | Igual |
-| **FN** (toque curto) | Liga o toque na tela por 10 s (LED do FN aceso) | Igual |
-| **FN** (segurar 3 s) | Trava/destrava os controles ("HOLD"; só Energia e FN funcionam) | Igual |
-| **FN + Play** | Aleatório liga/desliga | — |
-| **FN + Próxima** | Repetir: Desligado → Todas → Uma | — |
-| **FN + Anterior** | Favorita a música atual | — |
-| **FN + roda** | Brilho ±5% (salvo ao soltar o FN) | — |
-| **FN + clique da roda** | Girar a tela (retrato) — ainda não feito | — |
+| **Energia** (deslizante com mola) | Deslizar e soltar: apaga/acende a tela. Segurar 2 s e soltar: desliga. Desligado, segurar 2 s: liga | Igual |
+| **FN** (deslizante com trava) | Ligada: trava os controles ("HOLD"; só Energia e FN funcionam). Desligada: livre. Vale também ao ligar o aparelho | Igual |
+| **Coroa segurada + Play** | Aleatório liga/desliga | — |
+| **Coroa segurada + Próxima** | Repetir: Desligado → Todas → Uma | — |
+| **Coroa segurada + Anterior** | Favorita a música atual | — |
+| **Coroa segurada + girar** | Brilho ±5% (salvo ao soltar a coroa) | — |
 
-* **Tela apagada:** a roda (volume) e o Play continuam funcionando, como num Walkman; os outros botões só acendem a tela.
-* **Toque:** fica desligado para não tocar nada no bolso. Com o FN, dá para tocar numa linha do menu para escolhê-la.
+* **Tela apagada:** a coroa (volume) e o Play continuam funcionando, como num Walkman; os outros botões só acendem a tela.
+* **Coroa como modificador:** se a coroa segurada foi usada num atalho, soltá-la não abre o menu nem a lista.
+* **LED** (faixa de luz da Energia): aceso = ligado; fraco = travado; pisca = bateria em 15% ou menos.
 * **Tela cassete:** duas variantes. A (padrão): fita na tela inteira com a capa na etiqueta. B: fita em cima e faixa de informações embaixo (`pio run -e variant-b`, ou `KIMUSIC_UI_VARIANT` no `Config.hpp`). Para comparar, o botão **BOOT** da placa (GPIO 0; no Wokwi, o botão "UI (BOOT)") troca A ↔ B com a música tocando. Os carretéis giram tocando e o rolo de fita diminui de um lado e cresce do outro conforme a música anda.
 
 ### Menu
@@ -75,7 +74,7 @@ Menu
  ├─ Repetir: <modo> ......... Desligado → Todas → Uma
  ├─ Favoritar música ........ adiciona a música atual na playlist "Favoritas"
  ├─ Configurações
- │   ├─ Brilho: NN% ......... clique, a roda ajusta (10% a 100%), clique para salvar
+ │   ├─ Brilho: NN% ......... clique, a coroa ajusta (10% a 100%), clique para salvar
  │   ├─ ReplayGain: <modo> .. Desligado → Faixa → Álbum (padrão); iguala o volume pelas tags, vale na próxima música
  │   ├─ Desligar tela ....... apaga só a tela; a música continua (Energia acende)
  │   ├─ Modo USB (PC) ....... o cartão vira pendrive no PC; ejete no PC (ou aperte Anterior) para voltar
@@ -130,13 +129,13 @@ Linhas com `#` são ignoradas; um nome sem pasta é procurado em `/music`.
 KiMusic/
 ├─ src/
 │  ├─ main.cpp      setup()/loop(): cria e liga os módulos
-│  ├─ App           lê a roda e os botões (tarefa própria) e entrega ao InputRouter
+│  ├─ App           lê a coroa e os botões (tarefa própria) e entrega ao InputRouter; acende o LED
 │  ├─ Config.hpp    pinagem e constantes
 │  ├─ core/         Player, Menu e InputRouter (o que cada botão faz); sem Arduino, testados no PC
 │  ├─ input/        Encoder, Button (clique, segurar e repetir)
 │  ├─ storage/      TrackList, SdCatalog (músicas e playlists do SD), DemoSource
 │  ├─ system/       AudioEngine (MP3/FLAC → PCM5102A, sem silêncio entre faixas), Device (brilho/ajustes/bateria), Power,
-│  │                Touch (FT6206), FuelGauge (MAX17048)
+│  │                FuelGauge (MAX17048)
 │  └─ view/         Screen (LVGL), Cassette (tela Walkman) e ScreenView
 ├─ lib/
 │  ├─ media/        Mp3Info (tags/duração de MP3 e FLAC), CoverDecoder (capa JPEG) e TitleText (título limpo)
@@ -166,11 +165,11 @@ O Wokwi não simula estas partes. Elas compilam e a lógica foi revisada, mas s�
 | **Som (saída I2S de 32 bits com volume)** | O Wokwi não tem I2S no ESP32-S3; o firmware do Wokwi é compilado sem áudio (`KIMUSIC_NO_AUDIO`) | Tocar no volume 5, 25 e 100: sem chiado nem distorção, e o volume baixo sem "degraus" |
 | **Luz de fundo em PWM de 25 kHz** | O Wokwi ignora a luz de fundo | Fone ligado, música pausada, brilho em 50%: não pode apitar |
 | **Chave dos módulos (MOSFET no GPIO 1)** | Não há MOSFET no `diagram.json` | Desligar pelo menu e medir o consumo com multímetro; ao religar, o SD e a tela voltam |
-| **Desligar / apagar a tela** | O Wokwi ignora o sono do display e a luz de fundo (o log mostra "Tela apagada") | Toque na Energia apaga; segurar 2 s desliga |
+| **Desligar / apagar a tela** | O Wokwi ignora o sono do display e a luz de fundo (o log mostra "Tela apagada") | Deslizar a Energia e soltar apaga; segurar 2 s desliga |
 | **Modo USB (pendrive)** | Não há USB no simulador | Cabo no PC: o cartão aparece como disco; ejetar volta para o player |
 | **Medidor de bateria (MAX17048, I2C)** | Não existe no Wokwi | A % aparece em até 30 s; conferir com multímetro (3,3 V ≈ 0%, 4,2 V = 100%) |
-| **Toque capacitivo (FT6206, I2C)** | O `diagram.json` usa a ILI9341 sem toque | FN, tocar numa linha do menu. Se o ponto cair errado, ajuste o mapeamento em `Touch.cpp` (rotação da tela) |
-| **Combinações com FN (FN + Play/Próxima/Anterior/roda)** | No Wokwi o mouse só aperta um botão por vez | Cobertas pelos testes no PC; na placa, conferir Aleatório, Repetir, Favoritar e brilho |
+| **Atalhos com a coroa segurada (+ Play/Próxima/Anterior/girar)** | No Wokwi o mouse só aperta um botão por vez | Cobertos pelos testes no PC; na placa, conferir Aleatório, Repetir, Favoritar e brilho |
+| **FN deslizante e LED** | No Wokwi a FN é uma chave deslizante e o LED fica no GPIO 48 | Ligar com a FN travada: "HOLD" e LED fraco; destravar volta ao normal |
 | **Placa N16R8 (PSRAM)** | O diagrama usa a DevKitC N8 | `pio run -e n16r8 -t upload`; tocar uma música inteira sem engasgo |
 | **Ligar segurando Energia** | O Wokwi não acorda do deep sleep | Desligado, segurar Energia 2 s e soltar: a tela tem que continuar acesa (o aperto que ligou não conta como toque) |
 | **Tela 3,5" ST7796** | O Wokwi não simula o ST7796 | `pio run -e n16r8-tela35 -t upload`; conferir cores, rotação (conector à esquerda), menu e capa; deixar 30 min tocando mexendo na tela e ver "underruns" na linha "Saude:" do log |
