@@ -33,7 +33,7 @@ O coração do projeto roda em **C++**, focando em controle de baixo nível e pe
 
 **Hardware Principal:**
 * Microcontrolador: **ESP32-S3 (DevKitC-1)**
-* Interface Visual: **Display ILI9341 (320x240)**
+* Interface Visual: **Display ILI9341 2,8" (320x240)** ou **ST7796 3,5" (480x320, LCDwiki MSP3525)**, ver [Tela de 3,5"](#tela-de-35-st7796)
 * Navegação: **roda com clique + Anterior, Play, Próxima, Energia e FN** (layout Walkman)
 * Toque capacitivo **FT6206** e medidor de bateria **MAX17048** (I2C)
 * Armazenamento: **Módulo de Cartão SD**
@@ -93,6 +93,15 @@ Menu
 * **Capas:** JPEG (comum ou progressivo) e PNG, embutidas no MP3 ou em `/cover/<nome da música>.jpg|.jpeg|.png`. JPEG progressivo aparece mais quadriculado; PNG entrelaçado, de 16 bits ou com mais de 1500 px de largura não aparece.
 * **Baixar capas que faltam:** na pasta `KiMusic`, rode `python tools/fetch_covers.py` (ou passe a pasta do cartão: `python tools/fetch_covers.py E:\`). Para cada MP3 sem capa, ele busca artista + título no iTunes e salva `cover/<nome>.jpg` em 140×140, o tamanho da tela. O primeiro resultado da busca pode ser a capa errada: apague o `.jpg` e ajuste a tag ou o nome para tentar de novo.
 * **Limite:** até 500 músicas por lista e 50 playlists.
+
+### Tela de 3,5" (ST7796)
+
+* **Firmware:** `pio run -e n16r8-tela35 -t upload`. A flag `KIMUSIC_TELA_35` liga o driver ST7796 (480x320, SPI a 40 MHz, leitura a 16 MHz); os outros envs continuam com a ILI9341 2,8". O Wokwi fica na ILI9341 porque não simula o ST7796.
+* **Ligação:** mesmos pinos da 2,8" (CS, RST, DC, MOSI, SCK, MISO, LED, SD_CS). O módulo não tem toque.
+* **Alimentação:** a LCDwiki dá 5,0 V de trabalho para este módulo. Antes de ligar, confira no módulo se o VCC aceita 3,3 V. Se não aceitar, ligue o VCC no 5 V/bateria; os sinais continuam em 3,3 V. Nesse caso a chave dos módulos (MOSFET no GPIO 1) não corta mais a tela: o controlador fica em sono (SLPIN), mas ainda consome um pouco com o aparelho desligado.
+* **Luz de fundo:** até ~95 mA (a 2,8" ~80 mA). Brilho padrão 60% (vale até o primeiro ajuste salvo) e apagada com a tela apagada.
+* **Se a imagem sair errada:** cores invertidas → `-D TFT_INVERSION_ON` (ou `_OFF`) no `[tela] st7796` do `platformio.ini`; vermelho e azul trocados → `-D TFT_RGB_ORDER=TFT_BGR`; de cabeça para baixo → `Config::SCREEN_ROTATION = 3`.
+* **Interface:** as medidas foram desenhadas em 320x240 e escalam pela resolução real (`view/Ui.hpp`); fontes um degrau acima (14→18, 16→22, 18→24) e capa na etiqueta de 94 px (decodificada em 188).
 
 ### Cartão SD
 
@@ -164,6 +173,7 @@ O Wokwi não simula estas partes. Elas compilam e a lógica foi revisada, mas s�
 | **Combinações com FN (FN + Play/Próxima/Anterior/roda)** | No Wokwi o mouse só aperta um botão por vez | Cobertas pelos testes no PC; na placa, conferir Aleatório, Repetir, Favoritar e brilho |
 | **Placa N16R8 (PSRAM)** | O diagrama usa a DevKitC N8 | `pio run -e n16r8 -t upload`; tocar uma música inteira sem engasgo |
 | **Ligar segurando Energia** | O Wokwi não acorda do deep sleep | Desligado, segurar Energia 2 s e soltar: a tela tem que continuar acesa (o aperto que ligou não conta como toque) |
+| **Tela 3,5" ST7796** | O Wokwi não simula o ST7796 | `pio run -e n16r8-tela35 -t upload`; conferir cores, rotação (conector à esquerda), menu e capa; deixar 30 min tocando mexendo na tela e ver "underruns" na linha "Saude:" do log |
 | **Clique da roda** | No Wokwi o clique no botão do KY-040 nem sempre chega ao firmware (igual nas versões anteriores) | Clique = menu, segurar 1 s = lista de músicas |
 | **Subpastas com muitas músicas** | O cartão do Wokwi tem só 3 músicas | Pôr `/music/Artista/Álbum/*.mp3` e conferir a ordem e o tempo de inicialização |
 
