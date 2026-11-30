@@ -54,6 +54,7 @@ class AudioEngine : public AudioBackend
         void setReplayGain(ReplayGainMode mode) override { rgMode = mode; }
         uint32_t position() const override;
         uint32_t underruns() const;        // vezes que o decodificador esperou o SD
+        uint64_t busyUs() const;           // tempo ocupado (decodificar + ler o SD), em us
         bool finished() const override { return isFinished; }
         void setNext(const std::string &path, const Mp3Info &info) override;
         bool takeAdvanced() override { bool a = advanced; advanced = false; return a; }

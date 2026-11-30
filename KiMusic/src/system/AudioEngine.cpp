@@ -9,6 +9,12 @@
 #include <AudioOutput.h>
 #include <driver/i2s.h>
 #include <esp_task_wdt.h>
+#include <esp_timer.h>
+
+#include "system/BusStats.hpp"
+
+// Tempo ocupado das tarefas de audio e de leitura (nucleo 0), para a carga no log.
+static volatile uint64_t busyMicros = 0;
 
 // -----------------------------------------------------------------------------
 //  KiAudioOutput: saida I2S de 32 bits com volume e rampa
@@ -240,8 +246,15 @@ class RingSource : public AudioFileSource
             if (src && !eof && refilling) {
                 uint32_t at = head % size;
                 uint32_t len = chunk < size - at ? chunk : size - at;   // ate o fim do anel
+                int64_t start = esp_timer_get_time();
                 n = src->read(buf + at, len);
-                if (n == 0) eof = true;
+                uint32_t took = (uint32_t)(esp_timer_get_time() - start);
+                busyMicros += took;
+                BusStats::note(BusStats::SdRead, took);
+                if (n == 0) {
+                    if (src->getPos() < src->getSize()) BusStats::sdErrors++;   // parou antes do fim
+                    eof = true;
+                }
                 head += n;
             }
             xSemaphoreGive(io);
@@ -377,6 +390,11 @@ uint32_t AudioEngine::underruns() const
     return ring.underruns;
 }
 
+uint64_t AudioEngine::busyUs() const
+{
+    return busyMicros;
+}
+
 // -----------------------------------------------------------------------------
 //  Tarefa de decodificacao (nucleo 0)
 // -----------------------------------------------------------------------------
@@ -394,6 +412,7 @@ void AudioEngine::taskLoop()
         bool busy = false;
 
         xSemaphoreTake(lock, portMAX_DELAY);
+        int64_t start = esp_timer_get_time();
         if (state == State::Playing && gen->isRunning()) {
             if (!gen->loop()) {            // fim do arquivo (ou erro de leitura)
                 if (ring.getPos() + 8192 < ring.getSize()) {   // parou longe do fim
@@ -406,6 +425,7 @@ void AudioEngine::taskLoop()
                 }
             }
             busy = true;
+            busyMicros += (uint64_t)(esp_timer_get_time() - start);
         }
         xSemaphoreGive(lock);
 

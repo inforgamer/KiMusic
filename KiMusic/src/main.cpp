@@ -29,6 +29,7 @@
 #include "storage/SdCatalog.hpp"
 #include "storage/DemoSource.hpp"
 #include "system/AudioEngine.hpp"
+#include "system/BusStats.hpp"
 #include "system/Device.hpp"
 #include "system/Power.hpp"
 #include "system/Touch.hpp"
@@ -138,11 +139,22 @@ void loop()
     }
 
     static uint32_t lastHealth = 0;
+    static uint64_t lastBusy = 0;
     if (millis() - lastHealth >= Config::HEALTH_LOG_MS) {
+        uint32_t span = millis() - lastHealth;
         lastHealth = millis();
-        log_i("Saude: %lu min | heap livre %u (min %u) | PSRAM livre %u | underruns %u",
+        uint64_t busy = audio.busyUs();
+        unsigned load = (unsigned)((busy - lastBusy) / 10 / span);   // us / (ms * 1000) * 100 = %
+        lastBusy = busy;
+        log_i("Saude: %lu min | heap livre %u (min %u) | PSRAM livre %u | underruns %u | erros SD %u",
               millis() / 60000, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
-              (unsigned)ESP.getFreePsram(), (unsigned)audio.underruns());
+              (unsigned)ESP.getFreePsram(), (unsigned)audio.underruns(), (unsigned)BusStats::sdErrors);
+        // Maior tempo de cada caminho desde a ultima linha (ms); os maximos voltam a zero.
+        log_i("Saude: CPU nucleo 0 (audio) %u%% @ %u MHz | max ms: tela %.1f, sdread %.1f, capa %.1f, catalogo %.1f",
+              load, (unsigned)getCpuFrequencyMhz(),
+              BusStats::maxUs[BusStats::Screen] / 1000.0f, BusStats::maxUs[BusStats::SdRead] / 1000.0f,
+              BusStats::maxUs[BusStats::Cover] / 1000.0f, BusStats::maxUs[BusStats::Catalog] / 1000.0f);
+        for (int i = 0; i < BusStats::PATH_COUNT; i++) BusStats::maxUs[i] = 0;
     }
 
     if (device.takeCardChanged()) {   // voltou do modo USB: remonta o SD (o FAT em cache esta velho)

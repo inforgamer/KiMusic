@@ -10,6 +10,7 @@
 #include <FS.h>
 
 #include "ByteReader.hpp"
+#include "system/BusStats.hpp"
 
 class FileReader : public ByteReader
 {
@@ -23,7 +24,11 @@ class FileReader : public ByteReader
 
         bool readAt(uint32_t pos, uint8_t *buf, size_t len) override
         {
-            return file.seek(pos) && file.read(buf, len) == len;
+            uint32_t start = micros();
+            bool ok = file.seek(pos) && file.read(buf, len) == len;
+            BusStats::note(BusStats::Cover, micros() - start);
+            if (!ok && pos + len <= file.size()) BusStats::sdErrors++;   // dentro do arquivo e nao leu
+            return ok;
         }
 
     private:

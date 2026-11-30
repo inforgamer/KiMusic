@@ -2,6 +2,7 @@
 //  view/Screen.cpp  -  Implementacao (ver Screen.hpp)
 // =============================================================================
 #include "view/Screen.hpp"
+#include "system/BusStats.hpp"
 
 #include <string.h>
 
@@ -20,7 +21,9 @@ void Screen::flushDisplay(
     uint32_t width = area->x2 - area->x1 + 1;
     uint32_t height = area->y2 - area->y1 + 1;
 
-    screen->tft.startWrite();
+    uint32_t waitStart = micros();
+    screen->tft.startWrite();   // SPI.beginTransaction: espera o SD soltar o barramento
+    BusStats::note(BusStats::Screen, micros() - waitStart);
     screen->tft.setAddrWindow(area->x1, area->y1, width, height);
     // LV_COLOR_16_SWAP = 1: o LVGL ja entrega as cores com bytes trocados.
     screen->tft.pushColors((uint16_t *)&color->full, width * height, false);

@@ -3,6 +3,7 @@
 // =============================================================================
 #include "storage/SdCatalog.hpp"
 #include "storage/PlaylistPath.hpp"
+#include "system/BusStats.hpp"
 
 #include <algorithm>
 
@@ -104,7 +105,9 @@ bool SdCatalog::readPlaylist(const String &m3uPath, std::vector<String> &out) co
     }
 
     while (file.available() && out.size() < TrackList::MAX_TRACKS) {
+        uint32_t start = micros();
         String line = file.readStringUntil('\n');
+        BusStats::note(BusStats::Catalog, micros() - start);
         std::string path = m3uLineToPath(line.c_str(), playlistFolder.c_str());
         if (path.empty()) {
             continue;   // linha vazia ou comentario
@@ -181,7 +184,9 @@ Catalog::FavoriteResult SdCatalog::addToFavorites(const TrackSource &source, siz
     if (needsNewline) {
         file.println();
     }
+    uint32_t start = micros();
     bool written = file.println(target) > 0;
+    BusStats::note(BusStats::Catalog, micros() - start);
     file.close();
     if (!written) {
         return FavoriteResult::Failed;
