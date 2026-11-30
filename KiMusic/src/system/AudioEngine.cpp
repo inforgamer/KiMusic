@@ -26,11 +26,16 @@ static volatile uint64_t busyMicros = 0;
 //  rampa faz o fade de play/pause, troca de faixa e desligar (setOpen).
 //  XSMT (mudo do DAC): holdMute() deixa mudo ate o DMA encher de som novo.
 //  O driver fica instalado entre musicas; stop() so zera o DMA.
+//  Envio em blocos: os quadros vao para 'batch' e so seguem para o DMA de
+//  BATCH_FRAMES em BATCH_FRAMES (uma chamada de i2s_write por bloco, nao por
+//  amostra: a 80 MHz, com a tela apagada, o custo por chamada pesava). 'samples'
+//  e 'unmuteIn' contam o que o DMA aceitou. flush() empurra o que sobrou.
 class KiAudioOutput : public AudioOutput
 {
     public:
         static constexpr float RAMP_MS = 8.0f;
         static constexpr int DMA_BUFS = 16, DMA_LEN = 128;   // 2048 quadros = ~46 ms a 44,1 kHz
+        static constexpr uint32_t BATCH_FRAMES = 128;        // bloco local (1 KB) antes do i2s_write
 
         KiAudioOutput(uint8_t bck, uint8_t lrck, uint8_t dout, uint8_t mutePin)
             : bck(bck), lrck(lrck), dout(dout), mutePin(mutePin)
@@ -58,6 +63,7 @@ class KiAudioOutput : public AudioOutput
         {
             if (installed && (uint32_t)hz != (uint32_t)hertz) {
                 holdMute();
+                discard();                 // pendente na taxa antiga
                 i2s_zero_dma_buffer(PORT);
                 i2s_set_sample_rates(PORT, hz);
                 gain = 0.0f;
@@ -93,12 +99,21 @@ class KiAudioOutput : public AudioOutput
                 i2s_set_pin(PORT, &pins);
                 installed = true;
             }
-            if (!keepDma) i2s_zero_dma_buffer(PORT);
+            if (!keepDma) {
+                discard();
+                i2s_zero_dma_buffer(PORT);
+            }
             return true;   // taxa: a da instalacao ou a ultima de SetRate
         }
 
         bool ConsumeSample(int16_t sample[2]) override
         {
+            if (batchFill == BATCH_FRAMES) {
+                send(0);
+                if (batchFill == BATCH_FRAMES) {
+                    return false;   // bloco cheio e DMA cheio: reenviada depois (sem avancar a rampa)
+                }
+            }
             MakeSampleStereo16(sample);
             float g = gain;
             float tgt = open ? target : 0.0f;
@@ -107,26 +122,32 @@ class KiAudioOutput : public AudioOutput
                 float diff = tgt - g;
                 g = (diff > step) ? g + step : (diff < -step) ? g - step : tgt;
             }
-            int32_t frame[2] = {
-                (int32_t)(sample[RIGHTCHANNEL] * g),   // RIGHT_LEFT: direito no 1o slot (como a biblioteca)
-                (int32_t)(sample[LEFTCHANNEL] * g)
-            };
-            size_t written = 0;
-            i2s_write(PORT, frame, sizeof(frame), &written, 0);
-            if (written == 0) {
-                return false;   // DMA cheio: a amostra sera reenviada depois (sem avancar a rampa)
-            }
+            batch[batchFill][0] = (int32_t)(sample[RIGHTCHANNEL] * g);   // RIGHT_LEFT: direito no 1o slot
+            batch[batchFill][1] = (int32_t)(sample[LEFTCHANNEL] * g);
+            batchFill++;
             gain = g;
-            samples++;
-            if (unmuteIn && --unmuteIn == 0) {
-                digitalWrite(mutePin, HIGH);   // DMA cheio de som novo: tira o mudo
+            if (batchFill == BATCH_FRAMES) {
+                send(0);
             }
             return true;
         }
 
+        // Empurra o bloco pendente para o DMA (espera abrir espaco). Fade-out,
+        // pause e troca gapless: nada pendente se perde.
+        void flush() override
+        {
+            for (int tries = 0; batchFill && tries < 20; tries++) {
+                send(pdMS_TO_TICKS(10));
+            }
+            if (batchFill) discard();   // DMA parado (nao deveria): nao trava a tarefa
+        }
+
         bool stop() override
         {
-            if (installed && !keepDma) i2s_zero_dma_buffer(PORT);
+            if (installed && !keepDma) {
+                discard();   // stop descarta o pendente junto com o DMA
+                i2s_zero_dma_buffer(PORT);
+            }
             return true;
         }
 
@@ -139,8 +160,8 @@ class KiAudioOutput : public AudioOutput
         void setOpen(bool o) { open = o; }
         bool silent() const { return !open && gain == 0.0f; }
 
-        // Tempo para o que ja esta no DMA tocar (ms).
-        uint32_t dmaMs() const { return 1000u * DMA_BUFS * DMA_LEN / (hertz ? hertz : 44100) + 1; }
+        // Tempo para o que ja esta no bloco e no DMA tocar (ms).
+        uint32_t dmaMs() const { return 1000u * (DMA_BUFS * DMA_LEN + BATCH_FRAMES) / (hertz ? hertz : 44100) + 1; }
 
         void mute(bool on)
         {
@@ -161,6 +182,48 @@ class KiAudioOutput : public AudioOutput
         volatile uint32_t unmuteIn = 0;   // amostras ate tirar o mudo (0 = nada pendente)
         float gain = 0.0f;              // ganho aplicado agora (x 65536), so a tarefa de audio mexe
         volatile float target = 0.0f;   // ganho pedido (x 65536)
+
+        int32_t batch[BATCH_FRAMES][2];
+        uint32_t batchFill = 0;         // quadros no bloco
+        uint32_t batchSent = 0;         // bytes do inicio do bloco que o DMA ja aceitou (envio parcial)
+
+        // Envia o que der do bloco; o que sobrar vai para o inicio e sai primeiro na proxima vez.
+        void send(TickType_t wait)
+        {
+            uint32_t total = batchFill * sizeof(batch[0]);
+            size_t written = 0;
+            i2s_write(PORT, (uint8_t *)batch + batchSent, total - batchSent, &written, wait);
+            uint32_t framesBefore = batchSent / sizeof(batch[0]);
+            batchSent += written;
+            uint32_t frames = batchSent / sizeof(batch[0]);
+            accepted(frames - framesBefore);
+            if (frames == batchFill) {
+                batchFill = 0;
+                batchSent = 0;
+            } else if (frames > 0) {
+                memmove(batch, batch[frames], (batchFill - frames) * sizeof(batch[0]));
+                batchFill -= frames;
+                batchSent -= frames * sizeof(batch[0]);
+            }
+        }
+
+        void accepted(uint32_t frames)   // quadros que entraram no DMA
+        {
+            samples += frames;
+            uint32_t left = unmuteIn;
+            if (left && frames >= left) {
+                unmuteIn = 0;
+                digitalWrite(mutePin, HIGH);   // DMA cheio de som novo: tira o mudo
+            } else if (left) {
+                unmuteIn = left - frames;
+            }
+        }
+
+        void discard()
+        {
+            batchFill = 0;
+            batchSent = 0;
+        }
 };
 
 // -----------------------------------------------------------------------------
@@ -528,6 +591,7 @@ void AudioEngine::fadeOutLocked()
     }
     vTaskDelay(pdMS_TO_TICKS(output->dmaMs()));
     xSemaphoreTake(lock, portMAX_DELAY);
+    output->flush();   // o resto do bloco (silencio do fim da rampa) vai para o DMA
 }
 
 void AudioEngine::closeLocked()
@@ -624,6 +688,7 @@ void AudioEngine::setNext(const std::string &path, const Mp3Info &info)
 bool AudioEngine::handoffLocked()
 {
     output->keepDma = true;
+    output->flush();   // o fim da faixa que ainda esta no bloco nao pode se perder
     gen->stop();
     ring.advance();
     closeFile(file);
