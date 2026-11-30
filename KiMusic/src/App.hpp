@@ -27,7 +27,7 @@ class App
         App(Player &player, InputRouter &router);
 
         void begin();                  // configura os pinos e inicia a leitura dos botoes
-        void poll(uint32_t nowMs);     // chamar no loop
+        bool poll(uint32_t nowMs);     // chamar no loop; true se algum botao/roda mexeu
         void discardInput();           // esquece os toques ainda nao tratados
 
     private:

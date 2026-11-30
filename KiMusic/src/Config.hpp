@@ -55,6 +55,13 @@ namespace Config
     constexpr uint32_t SEEK_REPEAT_MS   = 300;    // e avanca de novo a cada
     constexpr uint32_t POWER_HOLD_MS    = 2000;   // segurar a chave: liga (desligado) / desliga (ligado)
 
+    // ---- Economia de energia ----
+    constexpr uint32_t SCREEN_DIM_MS      = 10000;   // sem mexer: escurece (0 = nunca)
+    constexpr uint32_t SCREEN_OFF_MS      = 30000;   // sem mexer: apaga a tela, a musica continua (0 = nunca)
+    constexpr int SCREEN_DIM_PERCENT      = 10;      // brilho escurecido
+    constexpr uint32_t SCREEN_OFF_CPU_MHZ = 80;      // tela apagada; se o log mostrar underrun, use 160
+    constexpr uint32_t CPU_MHZ            = 240;
+
     // ---- Bateria ----
     constexpr uint32_t BATTERY_PERIOD_MS = 30000;   // le o MAX17048 a cada 30 s
     constexpr int BATTERY_SHUTDOWN_PERCENT = 5;     // abaixo disso: avisa e desliga salvando

@@ -92,7 +92,7 @@ void App::discardInput()
     wheel.readRotate();
 }
 
-void App::poll(uint32_t nowMs)
+bool App::poll(uint32_t nowMs)
 {
     InputEvent events[QUEUE_SIZE];
     portENTER_CRITICAL(&inputLock);
@@ -104,10 +104,12 @@ void App::poll(uint32_t nowMs)
     for (int i = 0; i < count; i++) {
         router.handle(events[i]);
     }
-    router.rotate(wheel.readRotate(), nowMs);
+    int steps = wheel.readRotate();
+    router.rotate(steps, nowMs);
     router.update(nowMs);
     player.update(nowMs);   // a musica continua andando com o menu aberto ou a tela apagada
     updateLed(nowMs);
+    return count > 0 || steps != 0;
 }
 
 void App::updateLed(uint32_t now)

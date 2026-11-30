@@ -112,14 +112,18 @@ void setup()
 void loop()
 {
     screen.update();
-    app.poll(millis());
+    bool active = app.poll(millis());
     view.poll(millis());
-    device.update(millis());
 
     touch.setEnabled(router.touchEnabled());
     if (touch.takeActivity()) {
         router.touched(millis());
+        active = true;
     }
+    if (active) {
+        device.activity(millis());   // adia escurecer/apagar a tela
+    }
+    device.update(millis());
     if (uiButton.poll() == ButtonEvent::Click) {
         screen.toggleLayout();
         Serial.println("Interface trocada (botao BOOT)");
