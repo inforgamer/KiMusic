@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 //  Implementa AudioBackend com a biblioteca ESP8266Audio:
 //
-//    SD (arquivo) -> buffer de 16 KB na RAM -> decodificador MP3 (libmad)
+//    SD (arquivo) -> tarefa "sdread" -> anel na PSRAM -> decodificador MP3 (libmad)
 //                 -> KiAudioOutput: I2S 32 bits, volume em dB com rampa -> PCM5102A -> P2
 //
 //  - A decodificacao roda numa tarefa propria no nucleo 0; o loop do Arduino
@@ -11,8 +11,9 @@
 //    a capa nao corta o som.
 //  - Um mutex protege o decodificador: os comandos (start/pause/...) chegam
 //    do loop e a tarefa so decodifica entre eles.
-//  - O buffer de 16 KB (~0,4 s a 320 kbps) cobre as pausas do SD, que divide
-//    o barramento SPI com o display.
+//  - A leitura do SD fica numa tarefa so dela (blocos de 32 KB) e o anel
+//    (Config::AUDIO_RING_KB, ~3 s a 320 kbps com 128 KB) cobre as pausas do SD,
+//    que divide o barramento SPI com o display. Underruns vao para o log.
 //  - Sem estalo: fade de 8 ms em play/pause/troca de faixa/stop e o pino XSMT
 //    do PCM5102A mudo ate o DMA encher de som novo (boot e cada musica).
 //  - Tempo tocado = amostras enviadas ao DAC / taxa de amostragem.
@@ -25,10 +26,10 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include "Config.hpp"
 #include "core/AudioBackend.hpp"
 
 class AudioFileSourceFS;
-class AudioFileSourceBuffer;
 class AudioGeneratorMP3;
 class KiAudioOutput;
 
@@ -47,18 +48,21 @@ class AudioEngine : public AudioBackend
         void stop() override;
         void setVolume(int volume) override;
         uint32_t position() const override;
+        uint32_t underruns() const;        // vezes que o decodificador esperou o SD
         bool finished() const override { return isFinished; }
 
     private:
         enum class State : uint8_t { Idle, Playing, Paused };
 
 #ifdef BOARD_HAS_PSRAM
-        static constexpr uint32_t BUFFER_BYTES = 128 * 1024;   // na PSRAM: ~8 s de MP3 a 128 kbps
+        static constexpr uint32_t BUFFER_BYTES = Config::AUDIO_RING_KB * 1024;   // na PSRAM
 #else
         static constexpr uint32_t BUFFER_BYTES = 16 * 1024;
 #endif
         static constexpr uint32_t TASK_STACK = 8 * 1024;   // o libmad usa bastante pilha
-        static constexpr UBaseType_t TASK_PRIORITY = 3;   // acima do loop do Arduino (1)
+        static constexpr UBaseType_t TASK_PRIORITY = 5;   // decodificar vem antes de ler o SD
+        static constexpr uint32_t READER_STACK = 4 * 1024;
+        static constexpr UBaseType_t READER_PRIORITY = 4; // ambos acima do loop do Arduino (1, nucleo 1)
         static constexpr BaseType_t TASK_CORE = 0;
         static constexpr float VOLUME_MIN_DB = -60.0f;   // volume 1; abaixo disso (0) e mudo
 
@@ -71,7 +75,6 @@ class AudioEngine : public AudioBackend
         KiAudioOutput *output = nullptr;
         AudioGeneratorMP3 *mp3 = nullptr;
         AudioFileSourceFS *file = nullptr;
-        AudioFileSourceBuffer *buffered = nullptr;
 
         bool decoderOpen = false;          // mp3->begin() foi chamado e ainda nao teve stop()
         volatile State state = State::Idle;
@@ -79,6 +82,7 @@ class AudioEngine : public AudioBackend
         uint32_t startOffsetSeconds = 0;   // posicao em que a musica comecou a tocar
 
         static void taskEntry(void *self);
+        static void readerEntry(void *);
         void taskLoop();
 
         void closeLocked();                // fecha decodificador e arquivo (com o mutex)

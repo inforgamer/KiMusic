@@ -4,7 +4,6 @@
 #include "system/AudioEngine.hpp"
 
 #include <AudioFileSourceFS.h>
-#include <AudioFileSourceBuffer.h>
 #include <AudioGeneratorMP3.h>
 #include <AudioOutput.h>
 #include <driver/i2s.h>
@@ -144,12 +143,127 @@ class KiAudioOutput : public AudioOutput
         volatile float target = 0.0f;   // ganho pedido (x 65536)
 };
 
+// -----------------------------------------------------------------------------
+//  RingSource: buffer circular entre a tarefa que le o SD e o decodificador
+// -----------------------------------------------------------------------------
+//  A tarefa "sdread" chama fillStep(): com o buffer abaixo da metade, le o SD
+//  em blocos de READ_CHUNK ate quase encher. O decodificador so le da memoria,
+//  entao uma leitura lenta do SD (o barramento e dividido com a tela, o FAT e
+//  dividido com a capa) nao para o som. As duas tarefas ficam no nucleo 0.
+class RingSource : public AudioFileSource
+{
+    public:
+        volatile uint32_t underruns = 0;
+
+        void setMemory(uint8_t *mem, uint32_t bytes) { buf = mem; size = bytes; }
+
+        // Passa a ler 'f' (ja aberto e posicionado). nullptr = solta o arquivo.
+        void attach(AudioFileSource *f)
+        {
+            xSemaphoreTake(io, portMAX_DELAY);
+            src = f;
+            base = f ? f->getPos() : 0;
+            head = tail = 0;
+            eof = false;
+            refilling = true;
+            xSemaphoreGive(io);
+        }
+
+        // Tarefa de leitura: true se leu algo.
+        bool fillStep()
+        {
+            xSemaphoreTake(io, portMAX_DELAY);
+            uint32_t n = 0;
+            uint32_t used = head - tail;
+            uint32_t chunk = size / 2 < READ_CHUNK ? size / 2 : READ_CHUNK;
+            if (src && !eof) {
+                if (used < size / 2) refilling = true;
+                if (size - used < chunk) refilling = false;
+            }
+            if (src && !eof && refilling) {
+                uint32_t at = head % size;
+                uint32_t len = chunk < size - at ? chunk : size - at;   // ate o fim do anel
+                n = src->read(buf + at, len);
+                if (n == 0) eof = true;
+                head += n;
+            }
+            xSemaphoreGive(io);
+            return n > 0;
+        }
+
+        uint32_t read(void *data, uint32_t len) override
+        {
+            uint8_t *out = (uint8_t *)data;
+            uint32_t got = 0;
+            bool counted = false;
+            uint32_t waitedSince = 0;
+            while (got < len) {
+                uint32_t avail = head - tail;
+                if (avail == 0) {
+                    if (eof || !src) break;
+                    if (!counted) {
+                        counted = true;
+                        waitedSince = millis();
+                        if (tail == 0) continue;   // comeco da musica: o anel ainda esta enchendo
+                        underruns++;               // tocando e o SD nao acompanhou
+                        Serial.printf("Audio: underrun #%u (buffer do SD vazio)\r\n", (unsigned)underruns);
+                    }
+                    if (millis() - waitedSince > READ_TIMEOUT_MS) break;   // SD parou: trata como fim
+                    vTaskDelay(1);
+                    continue;
+                }
+                uint32_t at = tail % size;
+                uint32_t n = len - got;
+                if (n > avail) n = avail;
+                if (n > size - at) n = size - at;
+                memcpy(out + got, buf + at, n);
+                tail += n;
+                got += n;
+            }
+            return got;
+        }
+
+        bool seek(int32_t pos, int dir) override   // so SEEK_SET (o FLAC usa)
+        {
+            if (dir != SEEK_SET || !src) return false;
+            xSemaphoreTake(io, portMAX_DELAY);
+            bool ok = src->seek(pos, SEEK_SET);
+            base = src->getPos();
+            head = tail = 0;
+            eof = false;
+            refilling = true;
+            xSemaphoreGive(io);
+            return ok;
+        }
+
+        bool isOpen() override { return src != nullptr; }
+        bool close() override { return true; }   // o AudioEngine fecha o arquivo
+        uint32_t getSize() override { return src ? src->getSize() : 0; }
+        uint32_t getPos() override { return base + tail; }
+
+    private:
+        static constexpr uint32_t READ_CHUNK = 32 * 1024;
+        static constexpr uint32_t READ_TIMEOUT_MS = 2000;
+
+        SemaphoreHandle_t io = xSemaphoreCreateMutex();
+        AudioFileSource *volatile src = nullptr;
+        uint8_t *buf = nullptr;
+        uint32_t size = 0;
+        uint32_t base = 0;                 // posicao no arquivo do byte tail = 0
+        volatile uint32_t head = 0;        // bytes escritos (contador, nao indice)
+        volatile uint32_t tail = 0;        // bytes lidos
+        volatile bool eof = false;
+        bool refilling = true;
+};
+
+static RingSource ring;
+
 // Memoria do decodificador e do buffer alocada uma vez (sem fragmentar a RAM).
 static uint8_t mp3Memory[AudioGeneratorMP3::preAllocSize()];
 #ifdef BOARD_HAS_PSRAM
 static uint8_t *bufferMemory = nullptr;   // ps_malloc em begin()
 #else
-static uint8_t bufferMemory[16 * 1024];   // = BUFFER_BYTES
+static uint8_t bufferMemory[16 * 1024];   // sem PSRAM: anel pequeno (= BUFFER_BYTES)
 #endif
 
 AudioEngine::AudioEngine(fs::FS &f, uint8_t bck, uint8_t lrck, uint8_t dout, uint8_t muteP)
@@ -163,6 +277,7 @@ void AudioEngine::begin()
         if (!bufferMemory) Serial.println("Audio: PSRAM sem espaco para o buffer");
     }
 #endif
+    ring.setMemory(bufferMemory, BUFFER_BYTES);
 
     pinMode(pinMute, OUTPUT);
     output = new KiAudioOutput(pinBck, pinLrck, pinDout, pinMute);
@@ -172,6 +287,22 @@ void AudioEngine::begin()
 
     lock = xSemaphoreCreateMutex();
     xTaskCreatePinnedToCore(taskEntry, "audio", TASK_STACK, this, TASK_PRIORITY, &task, TASK_CORE);
+    xTaskCreatePinnedToCore(readerEntry, "sdread", READER_STACK, this, READER_PRIORITY, nullptr, TASK_CORE);
+}
+
+// Tarefa de leitura do SD: le em blocos enquanto houver espaco; senao descansa.
+void AudioEngine::readerEntry(void *)
+{
+    for (;;) {
+        if (!ring.fillStep()) {
+            vTaskDelay(pdMS_TO_TICKS(5));
+        }
+    }
+}
+
+uint32_t AudioEngine::underruns() const
+{
+    return ring.underruns;
 }
 
 // -----------------------------------------------------------------------------
@@ -190,7 +321,6 @@ void AudioEngine::taskLoop()
 
         xSemaphoreTake(lock, portMAX_DELAY);
         if (state == State::Playing && mp3->isRunning()) {
-            buffered->loop();              // completa o buffer com o que puder ler do SD
             if (!mp3->loop()) {            // fim do arquivo (ou erro de leitura)
                 closeLocked();
                 isFinished = true;
@@ -199,7 +329,7 @@ void AudioEngine::taskLoop()
         }
         xSemaphoreGive(lock);
 
-        // Libera o nucleo um pouco: os 16 buffers DMA guardam ~40 ms de som.
+        // Libera o nucleo (para a leitura do SD): os 16 buffers DMA guardam ~46 ms de som.
         vTaskDelay(busy ? 1 : pdMS_TO_TICKS(10));
     }
 }
@@ -223,10 +353,10 @@ bool AudioEngine::start(const std::string &path, const Mp3Info &info, uint32_t s
     }
     ok = ok && bufferMemory;   // sem buffer (PSRAM cheia) nao toca
     if (ok) {
-        buffered = new AudioFileSourceBuffer(file, bufferMemory, BUFFER_BYTES);
+        ring.attach(file);
         output->samples = 0;
         startOffsetSeconds = startSeconds;
-        ok = mp3->begin(buffered, output);
+        ok = mp3->begin(&ring, output);
         decoderOpen = true;   // mesmo se falhar, stop() precisa limpar o que o begin() abriu
     }
 
@@ -296,8 +426,7 @@ void AudioEngine::closeLocked()
         mp3->stop();          // libera o libmad e zera o DMA (KiAudioOutput::stop)
         decoderOpen = false;
     }
-    delete buffered;
-    buffered = nullptr;
+    ring.attach(nullptr);   // a tarefa de leitura solta o arquivo antes de fechar
     if (file) {
         file->close();
         delete file;

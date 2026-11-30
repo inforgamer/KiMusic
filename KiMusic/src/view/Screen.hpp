@@ -66,6 +66,9 @@ class Screen
         static constexpr int HEIGHT = 240;
         static constexpr int BUFFER_LINES = 20;   // linhas do buffer de desenho do LVGL
         static constexpr uint32_t NOTICE_MS = 1500;
+        static constexpr uint32_t FAST_REFRESH_MS = 30;    // = LV_DISP_DEF_REFR_PERIOD
+        static constexpr uint32_t IDLE_REFRESH_MS = 80;    // so tocando (carreteis a ~12 quadros/s)
+        static constexpr uint32_t ACTIVE_MS = 2000;        // depois do ultimo comando, volta ao lento
 
         TFT_eSPI tft = TFT_eSPI();
 
@@ -79,6 +82,8 @@ class Screen
         lv_obj_t *messageOverlay = nullptr;
         lv_obj_t *noticeLabel = nullptr;
         uint32_t noticeAt = 0;
+        uint32_t activeAt = 0;       // ultimo menu/aviso/volume (desenho rapido por ACTIVE_MS)
+        uint32_t refreshMs = FAST_REFRESH_MS;
 
         Cassette cassette;
         lv_color_t coverPixels[CoverDecoder::BUFFER_PIXELS];   // capa decodificada (140x140)

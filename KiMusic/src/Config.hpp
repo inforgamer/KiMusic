@@ -47,6 +47,7 @@ namespace Config
     constexpr uint8_t PIN_I2S_LRCK  = 41;   // LCK / LRCK
     constexpr uint8_t PIN_I2S_DOUT  = 42;   // DIN
     constexpr uint8_t PIN_DAC_MUTE  = 39;   // XSMT: HIGH = som, LOW = mudo
+    constexpr uint32_t AUDIO_RING_KB = 128;  // anel de leitura do SD na PSRAM (64..256); sem PSRAM e 16
 
     // ---- Tempos dos botoes ----
     constexpr uint32_t WHEEL_HOLD_MS    = 1000;   // segurar o clique da roda

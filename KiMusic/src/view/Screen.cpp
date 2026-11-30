@@ -202,6 +202,16 @@ void Screen::update()
         noticeAt = 0;
         lv_obj_add_flag(noticeLabel, LV_OBJ_FLAG_HIDDEN);
     }
+    if (!awake) {
+        return;   // tela apagada: nao desenha (wakeUp redesenha tudo)
+    }
+    // So tocando: ~12 quadros/s (menos SPI disputando com o SD); mexendo: ~33.
+    bool busy = now - activeAt < ACTIVE_MS || !lv_obj_has_flag(menuPanel, LV_OBJ_FLAG_HIDDEN);
+    uint32_t period = busy ? FAST_REFRESH_MS : IDLE_REFRESH_MS;
+    if (period != refreshMs) {
+        refreshMs = period;
+        lv_timer_set_period(lv_disp_get_default()->refr_timer, period);
+    }
     lv_timer_handler();
 }
 
@@ -221,6 +231,7 @@ void Screen::setStatus(bool playing)
 
 void Screen::setVolume(int volume)
 {
+    activeAt = millis();
     cassette.setVolume(volume, lastTick ? millis() : 0);
 }
 
@@ -252,6 +263,7 @@ void Screen::showNotice(const char *text)
     lv_obj_clear_flag(noticeLabel, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(noticeLabel);
     noticeAt = millis() | 1;   // nunca 0 (0 = sem aviso)
+    activeAt = noticeAt;
 }
 
 // -----------------------------------------------------------------------------
@@ -363,9 +375,11 @@ void Screen::showMenu(const char *title, const char *const *rows, int count, int
     }
 
     lv_obj_clear_flag(menuPanel, LV_OBJ_FLAG_HIDDEN);
+    activeAt = millis();
 }
 
 void Screen::hideMenu()
 {
+    activeAt = millis();
     lv_obj_add_flag(menuPanel, LV_OBJ_FLAG_HIDDEN);
 }
