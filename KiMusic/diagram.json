@@ -80,25 +80,6 @@
       "attrs": {}
     },
     {
-      "type": "wokwi-led",
-      "id": "led_fn",
-      "top": 400,
-      "left": 420,
-      "attrs": {
-        "color": "orange",
-        "label": "LED"
-      }
-    },
-    {
-      "type": "wokwi-resistor",
-      "id": "r_fn",
-      "top": 470,
-      "left": 400,
-      "attrs": {
-        "value": "330"
-      }
-    },
-    {
       "type": "wokwi-pushbutton",
       "id": "btn_ui",
       "top": -120,
@@ -362,24 +343,6 @@
     ],
     [
       "btn_fn:3",
-      "esp:GND.1",
-      "black",
-      []
-    ],
-    [
-      "esp:48",
-      "r_fn:1",
-      "orange",
-      []
-    ],
-    [
-      "r_fn:2",
-      "led_fn:A",
-      "orange",
-      []
-    ],
-    [
-      "led_fn:C",
       "esp:GND.1",
       "black",
       []
