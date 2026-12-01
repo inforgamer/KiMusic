@@ -11,10 +11,10 @@
 | **SCK** | 12 |
 | **MISO** | **não ligar** (ver nota) |
 | **LED** (luz de fundo) | 21 (PWM 25 kHz = brilho) |
-| **VCC** | 3V3 pelo MOSFET do GPIO 1 (ver nota da 3,5") |
+| **VCC** | chave dos módulos (GPIO 1): 3V3 ou bateria, ver seção 6 |
 | **GND** | GND |
 
-> **Tela de 3,5" (LCDwiki MSP3525, ST7796, sem toque):** a LCDwiki dá 5,0 V de trabalho para o módulo. **Medir antes:** ligar o VCC em 3,3 V e ver se a imagem e a luz de fundo ficam normais. Se funcionar, fica como está (3V3 chaveado pelo MOSFET do GPIO 1). Se não, o VCC vai para a bateria/5 V por uma segunda chave (ou pelo mesmo MOSFET, se ele passar a chavear a bateria), comandada pelo GPIO 1 (LOW = ligado). Atenção: para desligar, o gate de um MOSFET canal P na bateria tem que subir até a tensão da bateria (até 4,2 V), e o GPIO só chega a 3,3 V. Por isso o gate não pode ir direto no GPIO: use um transistor que puxe o gate para o GND, ou um load switch com pino de enable. O circuito fica para depois da medição. Os sinais continuam em 3,3 V. Sem chave nenhuma, a tela fica ligada na bateria mesmo com o aparelho desligado.
+> **Tela de 3,5" (LCDwiki MSP3525, ST7796, sem toque):** a LCDwiki dá 5,0 V de trabalho para o módulo. **Medir antes:** ligar o VCC em 3,3 V e ver se a imagem e a luz de fundo ficam normais. Se funcionar, fica como está (3V3 chaveado pelo MOSFET do GPIO 1). Se não (a luz de fundo deve ficar fraca em 3,3 V), o VCC vai para a bateria pelo circuito "tela na bateria" da seção 6. Os sinais continuam em 3,3 V.
 >
 > **Brilho:** o pino LED agora vai no GPIO 21, controlado por PWM (antes ia direto no 3V3 e não dava para ajustar). Os módulos ILI9341 comuns (placa vermelha) já têm um transistor no pino LED, então o GPIO só fornece o sinal. Se o seu módulo não tiver (o LED puxaria mais de 20 mA do pino), use um transistor NPN (ex.: BC547 + resistor de 1 kΩ na base) entre o GPIO 21 e o LED.
 
@@ -24,7 +24,9 @@
 
 ---
 
-## 💾 2. Leitor MicroSD Card
+## 💾 2. Leitor MicroSD Card (módulo na lateral da carcaça)
+
+> Na carcaça v2.5 o cartão sai do slot atrás da tela (difícil de alcançar) para um **módulo microSD na lateral**. Os pinos são os mesmos: nada muda no firmware. Use fios curtos no SPI (o barramento é dividido com a tela).
 
 > **Nota Técnica:** O barramento SPI (MOSI e SCK) é compartilhado com a tela para otimizar o uso do microcontrolador. O pino CS é o que define quem está "falando" no momento.
 
@@ -55,7 +57,7 @@
 
 ---
 
-## 🎛️ 4. Botões, FN e LED (carcaça v2.1, como a HiBy M500)
+## 🎛️ 4. Botões e FN (carcaça v2.5, como a HiBy M500)
 
 Todos ligam o pino ao GND (o firmware usa o pull-up interno). Ordem na borda de cima, da esquerda: **FN, Próxima, Play, Anterior, Energia, coroa**.
 
@@ -65,10 +67,10 @@ Todos ligam o pino ao GND (o firmware usa o pull-up interno). Ordem na borda de 
 | **Próxima** | 8 |
 | **Play/Pause** | 17 |
 | **Anterior** | 18 |
-| **Energia** (deslizante com mola: desliza e volta) | 5 (também acorda do deep sleep) |
-| **LED** (faixa de luz da Energia, com resistor de 330 Ω para o GND) | 48 (aceso = ligado, fraco = travado, pisca = bateria ≤ 15%) |
+| **Energia** (tecla de apertar: chave táctil 6×6, visual igual ao da FN; pode ser uma de 260 gf) | 5 (também acorda do deep sleep) |
+| **Carregando** (opcional: pino CHRG do TP4056, dreno aberto) | 48 (LOW = carregando: raio na bateria; sem o fio fica em HIGH pelo pull-up interno) |
 
-> O LED fica no 48 porque na DevKitC-1 v1.1 o LED RGB da placa está no 38. Na v1.0 é o contrário: mude `Config::PIN_LED` para 38.
+> **Sem LED:** o que ele mostrava agora aparece na barra de estado da tela: cadeado com a FN travada, bateria com a porcentagem (vermelha piscando em 15% ou menos, com o aviso "Bateria fraca" ao acender a tela) e raio carregando.
 
 ---
 
@@ -80,11 +82,11 @@ Todos ligam o pino ao GND (o firmware usa o pull-up interno). Ordem na borda de 
 | **SCL** | 2 |
 | Medidor de bateria **MAX17048** | endereço 0x36 |
 
-> Resistores de pull-up de 4,7 kΩ no SDA e no SCL para o 3V3 (muitos módulos já têm). Sem o MAX17048 a bateria não aparece e o LED não pisca. A tela não tem toque.
+> Resistores de pull-up de 4,7 kΩ no SDA e no SCL para o 3V3 (muitos módulos já têm). Sem o MAX17048 a bateria não aparece. A tela não tem toque.
 
 ---
 
-## 🎧 5. DAC PCM5102A (saída de áudio I2S → P2)
+## 🎧 5. DAC PCM5102A + amplificador de fone MAX97220 (I2S → P2)
 
 | Pino do PCM5102A | Ligação |
 | :--- | :--- |
@@ -93,18 +95,26 @@ Todos ligam o pino ao GND (o firmware usa o pull-up interno). Ordem na borda de 
 | **BCK** | GPIO 40 |
 | **LCK** (LRCK / WS) | GPIO 41 |
 | **DIN** | GPIO 42 |
-| **XSMT** (mudo) | GPIO 39 (HIGH = som, LOW = mudo) |
+| **XSMT** (mudo) | GPIO 39 (HIGH = som, LOW = mudo), junto com o SHDN do MAX97220 |
 | **SCK** | GND (usa o PLL interno do DAC) |
 | **FMT** | GND (formato I2S) |
 | **FLT** | GND (filtro normal) |
 | **DEMP** | GND (sem de-ênfase) |
-| **L / G / R** (saída) | conector P2 (esquerdo / terra / direito) |
+| **L / R** (saída) | entradas positivas do MAX97220 (a negativa de cada canal no GND do áudio) |
+
+| Pino do MAX97220 | Ligação |
+| :--- | :--- |
+| **IN+ L / IN+ R** | L / R do PCM5102A |
+| **IN− L / IN− R** | GND do áudio |
+| **SHDN** (se a placa tiver) | GPIO 39, junto com o XSMT (os dois HIGH = som) |
+| **OUT L / G / OUT R** | conector P2 (esquerdo / terra / direito) |
+| **Ganho** | no mínimo |
 
 > **Módulo roxo com jumpers:** em muitos módulos SCK, FMT, FLT e DEMP já são configurados pelos jumpers de solda da parte de trás (H1L, H2L, H3L, H4L). Nesse caso, feche-os para o lado "L" (baixo) e ligue só VIN, GND, BCK, LCK, DIN e XSMT.
 >
 > O Wokwi não tem o PCM5102A: na simulação o firmware funciona normalmente, mas sem som.
 >
-> **Fone:** o PCM5102A entrega nível de linha (2,1 Vrms), forte demais para fone. Ligar o P2 direto serve para testar; na versão final ponha um amplificador de fone (ex.: TPA6132A2 ou MAX97220) no ganho mínimo entre o L/R e o P2.
+> **Fone:** o P2 sai do MAX97220, não mais direto do DAC (2,1 Vrms é forte demais para fone). O GPIO 39 desliga o amplificador junto com o mudo do DAC: o firmware o põe em LOW logo no início do boot (antes de ligar os módulos), em toda troca de música e antes do deep sleep (preso em LOW durante o sono). Um resistor de 100 kΩ do GPIO 39 para o GND segura o mudo também nos primeiros milissegundos depois de ligar a alimentação. Se mesmo no ganho mínimo o volume máximo ficar alto demais, dá para limitar o volume no firmware.
 >
 > **Ruído:** alimente o DAC (e o amplificador) por um LDO separado e silencioso, mantenha curtos os fios do I2S, junte os terras num ponto só e afaste o DAC dos fios da luz de fundo.
 
@@ -119,7 +129,11 @@ Todos ligam o pino ao GND (o firmware usa o pull-up interno). Ordem na borda de 
 | Segurar **Energia 2 s** com o aparelho desligado | Liga |
 | Ligar a alimentação ou apertar RESET | Liga direto |
 
-> **Chave dos módulos (GPIO 1):** no deep sleep o ESP32-S3 gasta poucos microampères, mas o display, o SD e o DAC gastariam bem mais. Ligue o 3V3 desses três através de um MOSFET canal P (ex.: AO3401): source no 3V3, drain no VCC dos módulos, gate no GPIO 1 com um resistor de 100 kΩ do gate para o 3V3 (mantém desligado enquanto o ESP dorme). O firmware põe o GPIO 1 em LOW ao ligar e em HIGH (com hold) antes de dormir. Sem o MOSFET montado, o GPIO 1 só fica solto e nada muda.
+> **Chave dos módulos (GPIO 1):** no deep sleep o ESP32-S3 gasta poucos microampères, mas a tela, o SD, o DAC e o amplificador gastariam bem mais. O nível que liga é `Config::MODULES_POWER_ON`; o firmware o aplica ao ligar e prende o nível contrário (hold) antes de dormir. Sem chave montada, o GPIO 1 só fica solto e nada muda.
+>
+> **Tela em 3,3 V** (`MODULES_POWER_ON = 0`, LOW = ligado, como hoje): um AO3401 (canal P) com source no 3V3, drain no VCC dos módulos e gate no GPIO 1, com 100 kΩ do gate para o 3V3.
+>
+> **Tela na bateria** (`MODULES_POWER_ON = 1`, HIGH = ligado): um AO3401 com source no B+ (saída OUT+ do TP4056), drain no VCC da tela e gate com 100 kΩ para o B+. O gate é puxado para o GND por um AO3400 (canal N): drain no gate do AO3401, source no GND, gate no GPIO 1 com 100 kΩ para o GND (desligado enquanto o ESP dorme ou reinicia). Um segundo AO3400 no mesmo GPIO 1 pode comandar o AO3401 do 3V3 dos outros módulos (SD, DAC, amplificador), já com a mesma lógica HIGH = ligado.
 
 ---
 
@@ -151,6 +165,6 @@ Com a ESP32-S3 N16R8 (16 MB de flash, 8 MB de PSRAM) use `pio run -e n16r8`: o b
 
 ## 📌 GPIOs livres
 
-48 (LED RGB da DevKitC). Evite 3, 45 e 46 (pinos de boot).
+Nenhum sobrando na DevKitC (o 48 virou `PIN_CHARGING`, opcional; sem o fio, fica livre). Evite 3, 45 e 46 (pinos de boot).
 
 > **GPIO 0 = botão BOOT** (já vem na DevKitC): com o player ligado, troca a fita entre as variantes A e B (depuração). Não segure ao ligar a placa, senão ela entra no modo de gravação.
