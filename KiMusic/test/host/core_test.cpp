@@ -1061,6 +1061,24 @@ static void testRouterLock()
     g.click(Control::Power);                   // Energia funciona travado
     CHECK_EQ(g.dev.screenIsOff, true);
     g.click(Control::Power);
+    CHECK_EQ(g.dev.screenIsOff, false);
+
+    g.click(Control::Power);                   // travado e tela apagada:
+    g.click(Control::Next);                    // um botao acende so para mostrar o cadeado
+    CHECK_EQ(g.dev.screenIsOff, false);
+    CHECK_EQ(g.p.trackIndex(), track);         // sem executar o botao
+    CHECK_EQ(g.view.lastNotice, std::string("Travado"));
+    g.wait(InputRouter::LOCK_PEEK_MS - 100);
+    CHECK_EQ(g.dev.screenIsOff, false);
+    g.wait(200);
+    CHECK_EQ(g.dev.screenIsOff, true);         // e apaga de novo em 1,5 s
+    g.click(Control::Play);                    // nova espiada...
+    g.click(Control::Power);                   // ...a Energia apaga na hora e cancela a espiada
+    CHECK_EQ(g.dev.screenIsOff, true);
+    g.click(Control::Power);                   // acesa pela Energia: nao apaga em 1,5 s
+    g.wait(InputRouter::LOCK_PEEK_MS + 100);
+    CHECK_EQ(g.dev.screenIsOff, false);
+
     g.ev(Control::Fn, InputKind::Up);          // FN desligada: livre
     CHECK_EQ(g.r.isLocked(), false);
     CHECK_EQ(g.view.locked, false);

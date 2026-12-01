@@ -9,9 +9,11 @@
 //    clique da coroa .......... abre o menu        (segurar 1 s e soltar: lista de musicas)
 //    Anterior / Proxima ....... troca de faixa     (segurar: -/+5 s a cada 300 ms)
 //    Play/Pause ............... toca/pausa
-//    Energia (deslizante com mola): desliza e volta = apaga/acende a tela;
-//                               segurar 2 s e soltar = desliga
-//    FN (deslizante com trava): ligada = controles travados (so Energia e FN funcionam)
+//    Energia (tecla) .......... toque: apaga/acende a tela; segurar 2 s e soltar: desliga
+//                               (desligado: segurar 2 s liga; toque curto volta a dormir)
+//    FN (deslizante com trava): ligada = controles travados (so Energia e FN funcionam);
+//                               cadeado na barra de estado. Travado com a tela apagada,
+//                               um botao acende a tela por LOCK_PEEK_MS com "Travado"
 //    coroa segurada + Play .... Aleatorio liga/desliga
 //    coroa segurada + Proxima . Repetir: Desligado -> Todas -> Uma
 //    coroa segurada + Anterior  Favoritar a musica
@@ -55,6 +57,7 @@ class InputRouter
     public:
         static constexpr uint32_t SAVE_DELAY_MS = 5000;  // grava volume/Repetir depois de parar
         static constexpr int BRIGHTNESS_STEP = 5;        // % por passo da coroa segurada
+        static constexpr uint32_t LOCK_PEEK_MS = 1500;   // travado e tela apagada: cadeado aparece por
 
         InputRouter(Player &player, Menu &menu, DeviceControl &device, PlayerView &view)
             : player(player), menu(menu), device(device), view(view) {}
@@ -75,6 +78,8 @@ class InputRouter
         bool wheelUsed = false;         // a coroa segurada foi modificador neste aperto
         bool brightnessChanged = false; // gravar ao soltar a coroa
         bool locked = false;            // FN ligada
+        bool peeking = false;           // travado: tela acesa so para mostrar o cadeado
+        uint32_t peekUntil = 0;
 
         bool settingsDirty = false;
         uint32_t dirtySince = 0;

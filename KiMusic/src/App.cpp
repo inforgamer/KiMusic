@@ -27,9 +27,6 @@ void App::begin()
     powerButton.begin();
     fnButton.begin();
     ignorePower = digitalRead(Config::PIN_POWER) == LOW;   // ainda segurando o aperto que ligou
-    ledcSetup(Config::LED_LEDC_CHANNEL, 5000, 8);
-    ledcAttachPin(Config::PIN_LED, Config::LED_LEDC_CHANNEL);
-    ledcWrite(Config::LED_LEDC_CHANNEL, LED_ON);
 
     // Prioridade acima do loop (1): le os botoes no horario mesmo com a tela ocupada.
     xTaskCreatePinnedToCore(inputTask, "input", 3072, this, 2, nullptr, 1);
@@ -117,13 +114,4 @@ bool App::poll(uint32_t nowMs)
     router.update(nowMs);
     player.update(nowMs);   // a musica continua andando com o menu aberto ou a tela apagada
     return count > 0 || steps != 0;
-}
-
-void App::updateLed(uint32_t now, bool batteryLow)
-{
-    uint8_t level = router.isLocked() ? LED_DIM : LED_ON;
-    if (batteryLow && (now / BLINK_MS) % 2) {
-        level = 0;
-    }
-    ledcWrite(Config::LED_LEDC_CHANNEL, level);
 }

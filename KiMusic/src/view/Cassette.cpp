@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define SYMBOL_LOCK "\xEF\x80\xA3"   // FontAwesome 0xF023 (incluido nas fontes 14 e 18)
+
 // ---- Cores ----
 static const uint32_t COLOR_BG       = 0x000000;
 static const uint32_t COLOR_SHELL    = 0x2B2B2E;   // plastico da fita
@@ -323,7 +325,7 @@ void Cassette::build()
     setProgress(elapsedSec, durationSec);
     setPlaying(playing);
     setVolume(volumeValueNow, 0);
-    setBattery(batteryPercent);
+    setBattery(batteryPercent, batteryCharging);
     setModes(shuffleMode, repeatMode);
     setControls(controlsLocked);
     showThumb(thumbShown);
@@ -385,6 +387,13 @@ void Cassette::tick(uint32_t now)
     if (!playing && awake && now - lastBlink >= 500) {
         lastBlink = now;
         setTimeDim(!blinkDim);
+    }
+    // Bateria fraca: o icone (ja vermelho) pisca.
+    bool low = batteryPercent >= 0 && batteryPercent <= Config::BATTERY_LOW_PERCENT && !batteryCharging;
+    if (low && awake && now - lastBatteryBlink >= 500) {
+        lastBatteryBlink = now;
+        bool dim = lv_obj_get_style_text_opa(batteryLabel, LV_PART_MAIN) == LV_OPA_COVER;
+        lv_obj_set_style_text_opa(batteryLabel, dim ? LV_OPA_20 : LV_OPA_COVER, LV_PART_MAIN);
     }
     if (volumeVisible && now - volumeShownAt >= 1000) {
         volumeVisible = false;
@@ -484,22 +493,26 @@ void Cassette::setVolume(int volume, uint32_t now)
     volumeShownAt = now;
 }
 
-void Cassette::setBattery(int percent)
+void Cassette::setBattery(int percent, bool charging)
 {
     batteryPercent = percent;
+    batteryCharging = charging;
+    lv_obj_set_style_text_opa(batteryLabel, LV_OPA_COVER, LV_PART_MAIN);   // tick() pisca se fraca
+    const char *bolt = charging ? LV_SYMBOL_CHARGE " " : "";
     if (percent < 0) {
-        lv_label_set_text(batteryLabel, "");
+        lv_label_set_text(batteryLabel, bolt);
+        lv_obj_set_style_text_color(batteryLabel, lv_color_white(), LV_PART_MAIN);
         return;
     }
     const char *icon = percent > 80 ? LV_SYMBOL_BATTERY_FULL :
                        percent > 55 ? LV_SYMBOL_BATTERY_3 :
                        percent > 30 ? LV_SYMBOL_BATTERY_2 :
                        percent > 10 ? LV_SYMBOL_BATTERY_1 : LV_SYMBOL_BATTERY_EMPTY;
-    char buf[24];
-    snprintf(buf, sizeof(buf), "%d%% %s", percent, icon);
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%s%d%% %s", bolt, percent, icon);
     lv_label_set_text(batteryLabel, buf);
-    lv_obj_set_style_text_color(batteryLabel, percent <= 10 ? lv_color_hex(COLOR_ACCENT_2) : lv_color_white(),
-                                LV_PART_MAIN);
+    bool low = percent <= Config::BATTERY_LOW_PERCENT && !charging;
+    lv_obj_set_style_text_color(batteryLabel, low ? lv_color_hex(COLOR_ACCENT_2) : lv_color_white(), LV_PART_MAIN);
 }
 
 void Cassette::setModes(ShuffleMode shuffle, RepeatMode repeat)
@@ -516,7 +529,7 @@ void Cassette::setModes(ShuffleMode shuffle, RepeatMode repeat)
 void Cassette::setControls(bool locked)
 {
     controlsLocked = locked;
-    lv_label_set_text(controlsLabel, locked ? "HOLD" : "");
+    lv_label_set_text(controlsLabel, locked ? SYMBOL_LOCK " HOLD" : "");
 }
 
 void Cassette::showThumb(bool visible)

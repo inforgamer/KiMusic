@@ -21,6 +21,7 @@ void InputRouter::handle(const InputEvent &e)
         handleWheelEdge(e);   // acompanha a coroa mesmo travado (nao fica "segurada" depois)
     } else if (e.control == Control::Power) {
         // Energia funciona sempre (inclusive travado).
+        peeking = false;
         if (e.kind == InputKind::Click) {
             if (device.isScreenOff()) {
                 device.screenOn();
@@ -37,7 +38,11 @@ void InputRouter::handle(const InputEvent &e)
         }
     } else if (locked) {
         if (e.kind == InputKind::Click || e.kind == InputKind::Hold) {
-            if (device.isScreenOff()) device.screenOn();
+            if (device.isScreenOff()) {
+                device.screenOn();   // so mostra o cadeado e apaga de novo (update)
+                peeking = true;
+                peekUntil = e.timeMs + LOCK_PEEK_MS;
+            }
             view.notice(LOCK_TEXT);
         }
     } else if (e.control == Control::Wheel && wheelUsed) {
@@ -67,6 +72,7 @@ void InputRouter::handleFn(const InputEvent &e)
         return;
     }
     locked = lock;
+    peeking = false;
     view.notice(locked ? LOCK_TEXT : "Destravado");
 }
 
@@ -180,6 +186,10 @@ void InputRouter::rotate(int steps, uint32_t now)
 
 void InputRouter::update(uint32_t now)
 {
+    if (peeking && (int32_t)(now - peekUntil) >= 0) {
+        peeking = false;
+        if (!device.isScreenOff()) device.screenOff();
+    }
     if (settingsDirty && now - dirtySince >= SAVE_DELAY_MS) {
         settingsDirty = false;
         device.saveSettings();

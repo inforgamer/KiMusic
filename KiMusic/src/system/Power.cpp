@@ -2,6 +2,7 @@
 //  system/Power.cpp  -  Implementacao (ver Power.hpp)
 // =============================================================================
 #include "system/Power.hpp"
+#include "Config.hpp"
 
 #include <Arduino.h>
 #include <esp_sleep.h>
@@ -16,10 +17,10 @@ static int modulesPin = -1;   // definido por modulesOn()
 void modulesOn(uint8_t switchPin)
 {
     modulesPin = switchPin;
-    gpio_hold_dis((gpio_num_t)switchPin);   // estava preso em HIGH durante o deep sleep
     pinMode(switchPin, OUTPUT);
-    digitalWrite(switchPin, LOW);
-    delay(50);   // display, SD e toque estabilizam antes do primeiro comando
+    digitalWrite(switchPin, Config::MODULES_POWER_ON);
+    gpio_hold_dis((gpio_num_t)switchPin);   // estava preso em "desligado" durante o deep sleep
+    delay(50);   // display, SD e DAC estabilizam antes do primeiro comando
 }
 
 static void modulesOff()
@@ -27,8 +28,8 @@ static void modulesOff()
     if (modulesPin < 0) {
         return;   // ainda desligados (handleWakeup voltando a dormir): o hold continua valendo
     }
-    digitalWrite(modulesPin, HIGH);
-    // Mantem HIGH no deep sleep (alem do resistor de pull-up no gate).
+    digitalWrite(modulesPin, Config::MODULES_POWER_ON ? LOW : HIGH);
+    // Mantem desligado no deep sleep (alem do resistor no gate).
     gpio_hold_en((gpio_num_t)modulesPin);
     gpio_deep_sleep_hold_en();
 }

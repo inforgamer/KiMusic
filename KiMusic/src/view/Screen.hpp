@@ -25,6 +25,7 @@ class Screen
 {
     public:
         static constexpr int MENU_ROWS = 7;   // linhas visiveis do menu
+        static constexpr uint32_t NOTICE_MS = 1500;
 
         // ---- Ciclo de vida ----
         void init();      // display, LVGL, fita e menu
@@ -44,11 +45,11 @@ class Screen
         void setVolume(int volume);
         void setProgress(uint32_t elapsed, uint32_t duration);
         void setStatus(bool playing);
-        void setBattery(int percent);        // -1 = sem medidor
+        void setBattery(int percent, bool charging);   // -1 = sem medidor
         void setModes(ShuffleMode shuffle, RepeatMode repeat);
         void setControls(bool locked);
         void toggleLayout() { cassette.toggleVariant(); }   // depuracao: fita A <-> B
-        void showNotice(const char *text);   // aviso curto embaixo, some sozinho
+        void showNotice(const char *text, uint32_t ms = NOTICE_MS);   // aviso curto, some sozinho
 
         // ---- Capa ----
         // Quem chama decodifica a imagem em coverBuffer() e depois chama showCover(true).
@@ -66,7 +67,6 @@ class Screen
 #else
         static constexpr int BUFFER_LINES = 20;
 #endif
-        static constexpr uint32_t NOTICE_MS = 1500;
         static constexpr uint32_t FAST_REFRESH_MS = 30;    // = LV_DISP_DEF_REFR_PERIOD
         static constexpr uint32_t IDLE_REFRESH_MS = 80;    // so tocando (carreteis a ~12 quadros/s)
         static constexpr uint32_t ACTIVE_MS = 2000;        // depois do ultimo comando, volta ao lento
@@ -83,6 +83,7 @@ class Screen
         lv_obj_t *messageOverlay = nullptr;
         lv_obj_t *noticeLabel = nullptr;
         uint32_t noticeAt = 0;
+        uint32_t noticeMs = NOTICE_MS;
         uint32_t activeAt = 0;       // ultimo menu/aviso/volume (desenho rapido por ACTIVE_MS)
         uint32_t refreshMs = FAST_REFRESH_MS;
 

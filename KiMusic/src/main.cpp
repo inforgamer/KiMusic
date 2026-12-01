@@ -9,7 +9,7 @@
 //    system/   AudioEngine, Device, Power,           (som, brilho, ajustes, ligar/desligar,
 //              FuelGauge                             bateria no I2C)
 //    view/     Screen (LVGL), ScreenView             (o que aparece no display)
-//    App       le a coroa e os botoes e entrega ao InputRouter; acende o LED
+//    App       le a coroa e os botoes e entrega ao InputRouter
 //    lib/media Mp3Info, CoverDecoder                 (leitura de MP3 e capas, testadas no PC)
 //
 //  Fluxo: botoes -> App -> InputRouter -> Player/Menu -> PlayerView (ScreenView) -> Screen
@@ -19,6 +19,7 @@
 #include <SPI.h>
 #include <SD.h>
 #include <Wire.h>
+#include <driver/gpio.h>
 #include <esp_random.h>
 
 #include "Config.hpp"
@@ -82,6 +83,11 @@ void setup()
 {
     // Acordou pela chave de energia? So liga se ela ficar 2 s apertada.
     Power::handleWakeup(Config::PIN_POWER, Config::POWER_HOLD_MS);
+    // DAC e amplificador mudos antes de receberem energia (sem estalo). O pino veio
+    // preso em LOW do deep sleep (Device::powerOff); solta depois de ja estar em LOW.
+    pinMode(Config::PIN_DAC_MUTE, OUTPUT);
+    digitalWrite(Config::PIN_DAC_MUTE, LOW);
+    gpio_hold_dis((gpio_num_t)Config::PIN_DAC_MUTE);
     Power::modulesOn(Config::PIN_MODULES_POWER);
 
     Serial.begin(Config::SERIAL_BAUD);
@@ -115,7 +121,6 @@ void loop()
     bool active = app.poll(millis());
     view.poll(millis());
 
-    app.updateLed(millis(), device.batteryLow());
     if (active) {
         device.activity(millis());   // adia escurecer/apagar a tela
     }

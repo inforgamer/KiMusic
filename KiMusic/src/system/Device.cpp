@@ -7,6 +7,8 @@
 #include "system/FuelGauge.hpp"
 #include "Config.hpp"
 
+#include <driver/gpio.h>
+
 // Chaves na NVS (maximo 15 caracteres).
 static constexpr const char *PREFS_NAMESPACE = "kimusic";
 static constexpr const char *KEY_BRIGHTNESS  = "brightness";
@@ -23,6 +25,7 @@ Device::Device(Screen &s, Player &p, AudioBackend &a, uint8_t buttonPin, uint8_t
 void Device::begin()
 {
     prefs.begin(PREFS_NAMESPACE, false);
+    pinMode(Config::PIN_CHARGING, INPUT_PULLUP);
     gauge = FuelGauge::present();
     if (!gauge) {
         log_w("Medidor de bateria (MAX17048) nao encontrado: sem %%");
@@ -100,6 +103,12 @@ void Device::update(uint32_t nowMs)
         if (brightnessPercent > Config::SCREEN_DIM_PERCENT) screen.setBrightness(Config::SCREEN_DIM_PERCENT);
     }
 
+    bool nowCharging = digitalRead(Config::PIN_CHARGING) == LOW;
+    if (nowCharging != charging) {
+        charging = nowCharging;
+        screen.setBattery(battery, charging);
+    }
+
     if (!gauge || (batteryRead && nowMs - lastBatteryMs < Config::BATTERY_PERIOD_MS)) {
         return;
     }
@@ -108,7 +117,7 @@ void Device::update(uint32_t nowMs)
 
     int percent = FuelGauge::percent();
     battery = percent;
-    screen.setBattery(percent);
+    screen.setBattery(percent, charging);
     if (percent >= 0 && percent < Config::BATTERY_SHUTDOWN_PERCENT) {
         log_w("Bateria em %d%%: desligando", percent);
         if (screenIsOff) {
@@ -157,6 +166,9 @@ void Device::screenOn()
     screenIsOff = false;
     lastActivity = millis();
     screen.wakeUp(brightnessPercent);
+    if (batteryLow() && !charging) {
+        screen.showNotice("Bateria fraca", BATTERY_NOTICE_MS);
+    }
 }
 
 void Device::saveSettings()
@@ -179,7 +191,8 @@ void Device::powerOff()
 {
     log_i("Desligando...");
 
-    audio.stop();                       // silencia o DAC
+    audio.stop();                       // DAC e amplificador mudos (GPIO 39 em LOW)
+    gpio_hold_en((gpio_num_t)Config::PIN_DAC_MUTE);   // continua LOW no deep sleep (Power::sleep liga o hold)
     saveSettings();
     prefs.end();
 

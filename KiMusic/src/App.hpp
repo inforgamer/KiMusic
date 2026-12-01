@@ -1,14 +1,12 @@
 // =============================================================================
 //  App.hpp  -  Le os controles e entrega ao InputRouter
 // -----------------------------------------------------------------------------
-//  So hardware: coroa (encoder por interrupcao), 4 botoes, Energia e FN
-//  (deslizantes) e o LED. O que cada controle faz fica no core/InputRouter (testado no PC).
+//  So hardware: coroa (encoder por interrupcao), Anterior, Play, Proxima, Energia
+//  e FN (deslizante). O que cada controle faz fica no core/InputRouter (testado no PC).
 //
 //  Os botoes sao lidos numa tarefa a cada 5 ms (nao no loop): o loop pode demorar
 //  redesenhando a tela sem perder um toque rapido. Cada evento guarda o instante
 //  em que aconteceu. FN e coroa tambem mandam Down/Up (trava; coroa como modificador).
-//
-//  LED (faixa da Energia): aceso = ligado, fraco = travado, pisca = bateria fraca.
 // =============================================================================
 #ifndef APP_HPP
 #define APP_HPP
@@ -29,12 +27,9 @@ class App
         void begin();                  // configura os pinos e inicia a leitura dos botoes
         bool poll(uint32_t nowMs);     // chamar no loop; true se algum botao/coroa mexeu
         void discardInput();           // esquece os toques ainda nao tratados
-        void updateLed(uint32_t nowMs, bool batteryLow);
 
     private:
         static constexpr int QUEUE_SIZE = 16;
-        static constexpr uint32_t BLINK_MS = 500;   // bateria fraca: aceso/apagado
-        static constexpr uint8_t LED_ON = 255, LED_DIM = 20;   // PWM 0..255
 
         Player &player;
         InputRouter &router;

@@ -215,7 +215,7 @@ void Screen::update()
     lv_tick_inc(now - lastTick);
     lastTick = now;
     cassette.tick(now);
-    if (noticeAt && now - noticeAt >= NOTICE_MS) {
+    if (noticeAt && now - noticeAt >= noticeMs) {
         noticeAt = 0;
         lv_obj_add_flag(noticeLabel, LV_OBJ_FLAG_HIDDEN);
     }
@@ -257,9 +257,9 @@ void Screen::setProgress(uint32_t elapsed, uint32_t duration)
     cassette.setProgress(elapsed, duration);
 }
 
-void Screen::setBattery(int percent)
+void Screen::setBattery(int percent, bool charging)
 {
-    cassette.setBattery(percent);
+    cassette.setBattery(percent, charging);
 }
 
 void Screen::setModes(ShuffleMode shuffle, RepeatMode repeat)
@@ -272,8 +272,9 @@ void Screen::setControls(bool locked)
     cassette.setControls(locked);
 }
 
-void Screen::showNotice(const char *text)
+void Screen::showNotice(const char *text, uint32_t ms)
 {
+    noticeMs = ms;
     char shown[64];
     toDisplayText(text, shown, sizeof(shown));
     lv_label_set_text(noticeLabel, shown);

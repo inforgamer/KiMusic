@@ -38,7 +38,7 @@ class Device : public DeviceControl
         // sem mexer por Config::SCREEN_DIM_MS escurece e por SCREEN_OFF_MS apaga a tela.
         void update(uint32_t nowMs);
         void activity(uint32_t nowMs);   // botao ou coroa: tela volta ao brilho normal
-        bool batteryLow() const { return battery >= 0 && battery <= Config::BATTERY_LOW_PERCENT; }   // LED
+        bool batteryLow() const { return battery >= 0 && battery <= Config::BATTERY_LOW_PERCENT; }
 
         // true uma vez depois do modo USB: o PC pode ter mudado o cartao inteiro.
         bool takeCardChanged() { bool c = cardChanged; cardChanged = false; return c; }
@@ -55,6 +55,7 @@ class Device : public DeviceControl
 
     private:
         static constexpr int BRIGHTNESS_DEFAULT = Config::SCREEN_BRIGHTNESS_DEFAULT;   // vale ate o 1o ajuste salvo
+        static constexpr uint32_t BATTERY_NOTICE_MS = 2000;   // "Bateria fraca" ao acender a tela
 
         Screen &screen;
         Player &player;
@@ -65,6 +66,7 @@ class Device : public DeviceControl
         bool batteryRead = false;    // ja leu uma vez
         uint32_t lastBatteryMs = 0;
         int battery = -1;            // ultima leitura (%), -1 = sem medidor
+        bool charging = false;       // CHRG do TP4056 em LOW
         bool cardChanged = false;
         uint32_t lastActivity = 0;
         size_t savedTrack = (size_t)-1;   // ultima musica gravada (troca -> grava)

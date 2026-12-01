@@ -16,7 +16,8 @@
 //    - fita enrolada ........ o carretel da esquerda esvazia e o da direita enche
 //    - janela ............... tempo decorrido e porcentagem; em pausa o tempo pisca
 //    - cabecote (A) ......... trapezio com os furos, como numa fita de verdade
-//    - barra de estado ...... Play/Pause, Aleatorio, Repetir, HOLD, bateria
+//    - barra de estado ...... Play/Pause, Aleatorio, Repetir, cadeado (FN travada),
+//                             bateria (vermelha piscando se fraca; raio carregando)
 //    - volume ............... painel com icone, barra e numero; some 1 s depois
 //
 //  Construida em codigo (nao no SquareLine): o SquareLine nao faz animacao propria.
@@ -52,7 +53,7 @@ class Cassette
         void setProgress(uint32_t elapsed, uint32_t duration);
         void setPlaying(bool playing);
         void setVolume(int volume, uint32_t nowMs);
-        void setBattery(int percent);      // -1 = sem medidor (esconde)
+        void setBattery(int percent, bool charging);   // -1 = sem medidor (so o raio, se carregando)
         void setModes(ShuffleMode shuffle, RepeatMode repeat);
         void setControls(bool locked);
         void setAwake(bool on) { awake = on; }   // tela apagada: para a animacao
@@ -106,6 +107,8 @@ class Cassette
         uint32_t elapsedSec = 0, durationSec = 1;
         int volumeValueNow = 0;
         int batteryPercent = -1;
+        bool batteryCharging = false;
+        uint32_t lastBatteryBlink = 0;
         ShuffleMode shuffleMode = ShuffleMode::Off;
         RepeatMode repeatMode = RepeatMode::Off;
         bool controlsLocked = false;
