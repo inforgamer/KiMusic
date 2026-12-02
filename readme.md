@@ -32,14 +32,35 @@ O coração do projeto roda em **C++**, focando em controle de baixo nível e pe
 * Git / GitHub
 
 **Hardware Principal:**
-* Microcontrolador: **ESP32-S3 (DevKitC-1)**
-* Interface Visual: **Display ILI9341 2,8" (320x240)** ou **ST7796 3,5" (480x320, LCDwiki MSP3525)**, ver [Tela de 3,5"](#tela-de-35-st7796)
+* Microcontrolador: **ESP32-S3 (DevKitC-1 N16R8, 16 MB de flash e 8 MB de PSRAM)**
+* Interface Visual: **Display ILI9341 2,8" (320x240)** ou **ST7796 3,5" IPS (480x320, Elecrow / LCDwiki MSP3525)**, ver [Tela de 3,5"](#tela-de-35-st7796); a tela não tem toque
 * Navegação: **coroa (EC11) com clique + Próxima, Play, Anterior, Energia (tecla de apertar) e FN (deslizante com trava)**, na ordem da HiBy M500
-* Medidor de bateria **MAX17048** (I2C); a tela não tem toque
-* Armazenamento: **Módulo de Cartão SD**
-* Saída: **DAC PCM5102A (I2S) e conexão P2**
+* Armazenamento: **módulo microSD na lateral da carcaça** (o slot atrás da tela fica sem uso)
+* Áudio: **DAC PCM5102A (I2S)** → **amplificador de fone MAX97220** → **jack P2**
+* Energia: **bateria 18650** → **carregador TP4056 USB-C com proteção** → **buck-boost TPS63020 (3,3 V)**; medidor de bateria **MAX17048** (I2C)
+* Chave dos módulos: **MOSFETs AO3401/AO3400** no GPIO 1 (corta tela, SD, DAC e amplificador com o aparelho desligado)
 
-A pinagem completa está em [`KiMusic/Documentação/Pinagem.md`](KiMusic/Documentação/Pinagem.md).
+A pinagem completa está em [`KiMusic/Documentação/Pinagem.md`](KiMusic/Documentação/Pinagem.md) e a lista de compras com preços em [`KiMusic/Documentação/KiMusic_Registro_Compras.md`](KiMusic/Documentação/KiMusic_Registro_Compras.md).
+
+---
+
+## 🧩 Carcaça (impressão 3D)
+
+<p align="center">
+  <img src="KiMusic/midia/carcaca_v2.5/KiMusic_v2.5_1_obliqua.png" width="49%" alt="KiMusic v2.5, frente" />
+  <img src="KiMusic/midia/carcaca_v2.5/KiMusic_v2.5_6_obliqua_tras.png" width="49%" alt="KiMusic v2.5, tampa com a arte gravada" />
+</p>
+
+<p align="center">
+  <img src="KiMusic/midia/carcaca_v2.5/KiMusic_v2.5_3_botoes_borda.png" width="90%" alt="Borda de cima: FN, Próxima, Play, Anterior, Energia e coroa" />
+</p>
+
+* **Modelada por código:** um script Python para o Fusion 360 (`KiMusic/cad/KiMusicCarcaca/KiMusicCarcaca.py`) gera todas as peças a partir de parâmetros e exporta os STL em `KiMusic/cad/stl_<versão>`. Versão atual: **v2.5**.
+* **Medidas:** 120 × 78 × 28 mm, em duas metades (frente e tampa) presas por parafusos, com uma bandeja interna para as placas.
+* **Controles no estilo HiBy M500:** a coroa aparece de frente num recorte no canto; Próxima, Play e Anterior são teclas em bloco; FN e Energia ficam separadas, em capas rasas, para não serem confundidas com as teclas de música.
+* **Tela de 3,5" centralizada** e **arte gravada em baixo relevo** na tampa (desenho autoral + assinatura).
+* **Sem LED:** tudo o que o LED mostrava fica na barra de estado da tela.
+* **A ajustar com as peças em mãos:** espessura da tela no slot do SD, altura do EC11, alavanca do SS12D00 e o módulo microSD lateral. As imagens de cada versão ficam em `KiMusic/midia/`.
 
 ---
 
@@ -139,7 +160,10 @@ KiMusic/
 │  └─ view/         Screen (LVGL), Cassette (tela Walkman) e ScreenView
 ├─ lib/
 │  ├─ media/        Mp3Info (tags/duração de MP3 e FLAC), CoverDecoder (capa JPEG) e TitleText (título limpo)
-└─ test/host/       testes no PC
+├─ test/host/       testes no PC
+├─ cad/             carcaça: script do Fusion 360, arte da tampa e STL de cada versão
+├─ midia/           imagens da carcaça
+└─ Documentação/    pinagem, escopo e registro de compras
 ```
 
 Fluxo: **botões → App → InputRouter → Player/Menu → ScreenView → Screen** e **Player → AudioEngine → DAC**
@@ -179,9 +203,16 @@ O Wokwi não simula estas partes. Elas compilam e a lógica foi revisada, mas s�
 
 ---
 
-## 📌 Foco Atual de Desenvolvimento
+## 📌 Status Atual
 
-> **Objetivo da Sprint:** Fazer o display funcionar perfeitamente e implementar a lógica matemática de navegação do menu principal e avanço de tempo utilizando o Rotary Encoder em C++. 
+* ✅ **Firmware:** player completo (MP3/FLAC, playlists, menu, tela cassete, trava, bateria na tela, modo USB). Testes no PC e builds `n16r8`, `n16r8-tela35` e `wokwi` passando.
+* ✅ **Carcaça v2.5** modelada (Fusion 360), com arte na tampa.
+* 🛒 **Peças a caminho** para o protótipo de mesa (protoboard ligada no USB): ESP32-S3 N16R8, tela 3,5", DAC, coroa, botões e chave da FN.
+* ⏭️ **Próximos passos:**
+  1. Montar o protótipo de mesa e validar na placa o que o Wokwi não simula (tabela acima).
+  2. Medir as peças e ajustar a carcaça; imprimir um teste do canto dos botões.
+  3. Montar a parte de energia e áudio (bateria, TP4056, TPS63020, MAX97220, MAX17048) e decidir se a tela vai em 3,3 V ou na bateria.
+  4. Desenhar uma PCB que substitua a protoboard.
 
 ---
 
