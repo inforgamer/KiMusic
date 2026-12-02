@@ -1,0 +1,10 @@
+{
+	"autodeskProduct": "Fusion360",
+	"type": "script",
+	"author": "KiMusic",
+	"description": {
+		"": "Demos da barra de controles estilo HiBy M500, lado a lado, com imagens salvas em cad/demos."
+	},
+	"supportedOS": "windows|mac",
+	"editEnabled": true
+}

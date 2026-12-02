@@ -1,0 +1,10 @@
+{
+	"autodeskProduct": "Fusion360",
+	"type": "script",
+	"author": "KiMusic",
+	"description": {
+		"": "Monta a carcaca do KiMusic v1.1 (frente, tampa e bandeja) com as cotas do desenho."
+	},
+	"supportedOS": "windows|mac",
+	"editEnabled": true
+}

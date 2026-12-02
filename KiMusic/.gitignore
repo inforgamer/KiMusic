@@ -1,2 +1,18 @@
 build
+
+# Build e bibliotecas baixadas pelo PlatformIO
+.pio/
+
+# Arquivos gerados automaticamente pelo SquareLine Studio
+src/UI/backup/
+src/UI/cache/
+
+# Executaveis dos testes no PC
+test/host/*.exe
+test/host/*.o
+test/host/*.bmp
+
 !.vscode/*
+
+# Cartao do Wokwi: gerado a cada build por tools/wokwi_sd.py (a partir de SD/)
+wokwi-sd/

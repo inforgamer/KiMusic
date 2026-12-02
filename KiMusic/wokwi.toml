@@ -1,4 +1,10 @@
 [wokwi]
 version = 1
-firmware = ".pio/build/freenove_esp32_s3_wroom/firmware.bin"
-elf = ".pio/build/freenove_esp32_s3_wroom/firmware.elf"
+firmware = ".pio/build/wokwi/firmware.bin"   # [env:wokwi] do platformio.ini: sem audio
+
+# Cartao SD simulado: a pasta wokwi-sd/ e copiada para ele a cada inicio da simulacao.
+# Ela e gerada a cada build por tools/wokwi_sd.py: o SD/ com cada MP3 cortado (o Wokwi
+# nao toca som, e o SD/ inteiro estoura a memoria do simulador). Musica nova: ponha
+# em SD/ e compile.
+[[sdcard]]
+folder = 'wokwi-sd'

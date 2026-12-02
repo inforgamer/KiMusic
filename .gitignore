@@ -16,3 +16,9 @@ Thumbs.db
 
 # Ambientes virtuais
 /venv
+# Ferramentas de IA e rascunhos (ficam só na máquina)
+.agent/
+.agents/
+.gemini/
+.codex/
+KiMusic/Claude outputs/
